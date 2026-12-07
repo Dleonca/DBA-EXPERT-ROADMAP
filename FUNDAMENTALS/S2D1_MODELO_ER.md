@@ -1,1150 +1,347 @@
 # Modelo Entidad-Relación (ER)
- 
-**Objetivo:** Comprender cómo se representan los datos de un sistema, cómo se relacionan entre sí y cómo se transforma un modelo ER en una estructura de base de datos relacional.
+
+> **Módulo:** Fundamentos de bases de datos y arquitectura
+> **Tema:** Modelo ER (Entity-Relationship Model)
 
 ---
 
-# 1. ¿Qué es el Modelo Entidad-Relación?
+## 1. Introducción
 
-El Modelo Entidad-Relación (ER, Entity-Relationship Model) es una herramienta utilizada para diseñar y representar la estructura de una base de datos.
+El **Modelo Entidad-Relación (ER, Entity-Relationship Model)**, propuesto formalmente por Peter Chen en 1976, es una técnica de **modelado conceptual de datos** utilizada para representar, antes de construir una sola tabla, qué información necesita almacenar un sistema, cuáles son sus elementos principales, qué características tiene cada uno y cómo se relacionan entre sí.
 
-Permite identificar:
+Su propósito no es técnico en el sentido de "cómo se implementa en un motor específico", sino **conceptual**: permite a analistas, desarrolladores y administradores de bases de datos ponerse de acuerdo sobre la estructura lógica de la información del negocio, de forma independiente del sistema gestor (PostgreSQL, Oracle Database u otro) que finalmente la almacenará. Esa independencia inicial es, precisamente, lo que permite detectar errores de diseño (relaciones mal definidas, información duplicada, reglas de negocio no consideradas) en una etapa temprana y económica de corregir, antes de que se traduzcan en tablas reales, datos de producción y aplicaciones que dependen de ellas.
 
-- Qué información necesita almacenar un sistema.
-- Cuáles son los elementos principales de esa información.
-- Qué características tiene cada elemento.
-- Cómo se relacionan los diferentes elementos entre sí.
-- Qué reglas deben cumplirse para mantener la integridad de los datos.
-
-En términos sencillos, el modelo ER permite diseñar cómo estará organizada la información antes de crear las tablas en una base de datos.
-
-### Ejemplo sencillo
-
-Imaginemos un sistema para administrar una universidad.
-
-La universidad necesita almacenar información sobre:
-
-- Estudiantes.
-- Profesores.
-- Cursos.
-- Matrículas.
-
-Estos elementos representan diferentes conceptos del mundo real que necesitan ser almacenados y relacionados.
-
-Por ejemplo:
-
-- Un estudiante puede inscribirse en varios cursos.
-- Un curso puede tener varios estudiantes.
-- Un profesor puede impartir varios cursos.
-
-El modelo ER permite representar estas situaciones de manera organizada.
-
-## 1.1 ¿Para qué sirve?
-
-El modelo ER se utiliza principalmente para:
-
-1. Diseñar bases de datos antes de implementarlas.
-2. Identificar entidades y sus características.
-3. Definir las relaciones entre los datos.
-4. Evitar información duplicada o estructuras mal diseñadas.
-5. Establecer reglas de integridad.
-6. Facilitar la comunicación entre desarrolladores, analistas y administradores de bases de datos.
-7. Documentar la arquitectura de una base de datos.
-
-## 1.2 ¿Por qué es importante para un DBA?
-
-Un DBA no solamente administra servidores y ejecuta consultas SQL. También necesita comprender cómo está organizada la información que almacena una base de datos.
-
-El conocimiento del modelo ER permite al DBA:
-
-- Comprender la estructura de una base de datos existente.
-- Identificar relaciones entre tablas.
-- Detectar posibles problemas de diseño.
-- Analizar dependencias entre los datos.
-- Evaluar cambios en la estructura de una base de datos.
-- Comprender cómo las relaciones afectan las consultas y el rendimiento.
-- Participar en procesos de diseño y optimización.
-
-**Importante:** El modelo ER es una representación del diseño de los datos. No es una base de datos ni un lenguaje de programación.
+Para un DBA, el valor de dominar el Modelo ER no se limita al diseño de sistemas nuevos. En la práctica profesional es igual o más frecuente **interpretar** el modelo ER implícito en una base de datos ya existente: al recibir un esquema heredado, el DBA necesita poder reconstruir mentalmente qué entidades, relaciones y reglas de integridad representan esas tablas y esas claves foráneas, para poder diagnosticar problemas de diseño, evaluar el impacto de un cambio, u optimizar consultas con conocimiento real de cómo se relaciona la información.
 
 ---
 
-# 2. Elementos principales del Modelo ER
+## 2. Fundamentos y conceptos
 
-El modelo ER tiene tres componentes fundamentales:
+### 2.1. Los tres elementos fundamentales
 
-1. Entidades.
-2. Atributos.
-3. Relaciones.
+El Modelo ER se construye a partir de tres elementos:
 
-## 2.1 Entidades (Entities)
-
-Una entidad representa un objeto, persona, lugar, concepto o elemento del mundo real sobre el cual necesitamos almacenar información.
-
-Ejemplos:
-
-- Persona.
-- Cliente.
-- Producto.
-- Empleado.
-- Departamento.
-- Factura.
-- Vehículo.
-
-En una base de datos relacional, normalmente una entidad se transforma en una tabla.
-
-### Ejemplo
-
-Tenemos un sistema que administra clientes.
-
-La entidad sería:
-
-**CLIENTE**
-
-Y necesitamos almacenar información como:
-
-- Identificación.
-- Nombre.
-- Apellido.
-- Correo electrónico.
-- Teléfono.
-
-La entidad CLIENTE representa el concepto que queremos almacenar.
-
-Su representación simplificada:
-
-```text
-CLIENTE
-----------------
-id_cliente
-nombre
-apellido
-correo
-telefono
-```
-
-### Tipos de entidades
-
-**A. Entidad fuerte**
-
-Es una entidad que puede identificarse por sí misma y no depende de otra entidad para existir dentro del modelo.
-
-Ejemplos:
-
-- CLIENTE.
-- PRODUCTO.
-- EMPLEADO.
-
-Normalmente tiene una clave primaria propia.
-
-**B. Entidad débil**
-
-Es una entidad cuya identificación o existencia depende de otra entidad.
-
-Por ejemplo:
-
-Una empresa registra empleados y cada empleado puede tener varios familiares como beneficiarios.
-
-Podríamos tener:
-
-- EMPLEADO.
-- BENEFICIARIO.
-
-Un beneficiario pertenece a un empleado. Para identificarlo podríamos utilizar el identificador del empleado junto con un número de beneficiario.
-
-En este caso, BENEFICIARIO puede modelarse como entidad débil.
-
-**Importante:** Una entidad débil no significa que sea menos importante. Significa que tiene una dependencia de identificación respecto a otra entidad.
-
----
-
-## 2.2 Atributos (Attributes)
-
-Los atributos son las características o propiedades que describen una entidad.
-
-Por ejemplo, para la entidad CLIENTE:
-
-- id_cliente.
-- nombre.
-- apellido.
-- correo.
-- teléfono.
-- fecha_nacimiento.
-
-Cada atributo representa un dato que necesitamos almacenar.
-
-### Clasificación de los atributos
-
-**A. Atributo simple**
-
-Es un atributo que no se divide en componentes más pequeños dentro del modelo.
-
-Ejemplos:
-
-- Edad.
-- Salario.
-- Fecha_nacimiento.
-
-**B. Atributo compuesto**
-
-Es un atributo que puede dividirse en varios componentes.
-
-Ejemplo:
-
-Dirección:
-
-- Calle.
-- Número.
-- Ciudad.
-- Código postal.
-
-Otro ejemplo:
-
-Nombre completo:
-
-- Primer nombre.
-- Segundo nombre.
-- Primer apellido.
-- Segundo apellido.
-
-**C. Atributo multivaluado**
-
-Es un atributo que puede tener varios valores para una misma entidad.
-
-Ejemplo:
-
-Un cliente puede tener varios números telefónicos.
-
-En un modelo ER tradicional se representa con un óvalo doble.
-
-En una base de datos relacional normalmente se recomienda crear una tabla independiente para almacenar esos valores.
-
-Ejemplo:
-
-CLIENTE:
-
-| id_cliente | nombre |
-|---|---|
-| 1 | Carlos |
-
-TELEFONO_CLIENTE:
-
-| id_telefono | id_cliente | telefono |
+| Elemento | Qué representa | Se transforma habitualmente en |
 |---|---|---|
-| 1 | 1 | 3001111111 |
-| 2 | 1 | 3012222222 |
+| **Entidad** | Un objeto, persona, lugar o concepto del mundo real sobre el que se necesita almacenar información. | Una tabla. |
+| **Atributo** | Una característica o propiedad que describe una entidad. | Una columna. |
+| **Relación** | Una asociación entre dos o más entidades. | Una clave foránea, o una tabla intermedia (según la cardinalidad). |
 
-**D. Atributo derivado**
+### 2.2. Entidades: fuertes y débiles
 
-Es un atributo cuyo valor puede calcularse a partir de otro u otros atributos.
+Una **entidad** representa un concepto independiente sobre el cual se recopila información: `CLIENTE`, `PRODUCTO`, `EMPLEADO`, `FACTURA`.
 
-Ejemplo:
+- **Entidad fuerte (*strong entity*)**: puede identificarse por sí misma, mediante un atributo propio, sin depender de ninguna otra entidad para existir dentro del modelo. La gran mayoría de las entidades de un sistema de negocio son de este tipo (`CLIENTE`, `PRODUCTO`).
+- **Entidad débil (*weak entity*)**: su existencia o su identificación depende de otra entidad, denominada **entidad propietaria** o **entidad fuerte asociada**. Una entidad débil no tiene, por sí sola, un atributo que la identifique de forma única; necesita combinarse con la clave de su entidad propietaria.
 
-- Fecha_nacimiento.
-- Edad.
+**Ejemplo de entidad débil**: una organización registra `EMPLEADO` y, para cada empleado, uno o varios `BENEFICIARIO` (familiares a cargo). Un beneficiario no tiene sentido ni existencia fuera del contexto de su empleado; su identificación real es la combinación de `id_empleado` (de la entidad propietaria) junto con un número secuencial propio de beneficiario dentro de ese empleado. `BENEFICIARIO` se modela, por tanto, como entidad débil respecto de `EMPLEADO`.
 
-La edad puede calcularse utilizando la fecha de nacimiento y la fecha actual.
+> Que una entidad sea "débil" no implica que sea menos relevante para el negocio: el término describe exclusivamente una **dependencia de identificación**, no una jerarquía de importancia.
 
-Por eso, normalmente se almacena la fecha de nacimiento y se calcula la edad cuando se necesita.
+### 2.3. Atributos y su clasificación
 
-**E. Atributo clave**
+Un **atributo** es una propiedad que describe a una entidad. No todos los atributos tienen la misma naturaleza, y distinguir sus tipos es relevante porque cada uno se traduce de forma distinta al modelo relacional:
 
-Es un atributo que permite identificar de manera única cada registro de una entidad.
+| Tipo de atributo | Descripción | Ejemplo | Transformación habitual |
+|---|---|---|---|
+| **Simple (o atómico)** | No se descompone en partes menores dentro del modelo. | `edad`, `salario` | Una columna. |
+| **Compuesto** | Puede dividirse en varios componentes significativos. | `direccion` → calle, número, ciudad, código postal | Varias columnas independientes, o una tabla aparte si el componente se repite o se relaciona con otras entidades. |
+| **Multivaluado** | Puede tener más de un valor simultáneamente para una misma instancia de la entidad. | Un cliente con varios números telefónicos | Una tabla independiente relacionada mediante clave foránea (nunca una lista de valores dentro de una sola columna, lo que violaría la Primera Forma Normal). |
+| **Derivado** | Su valor puede calcularse a partir de otro atributo. | `edad`, derivable de `fecha_nacimiento` | Habitualmente **no** se almacena como columna física; se calcula en el momento de la consulta, para evitar inconsistencias entre el valor almacenado y su fuente. |
+| **Clave** | Identifica de manera única cada instancia de la entidad. | `id_cliente` | Se convierte en la **clave primaria** de la tabla (ver sección 3.1). |
 
-Ejemplo:
+### 2.4. Relaciones
 
-CLIENTE:
-
-- id_cliente.
-- nombre.
-- apellido.
-
-El atributo id_cliente identifica de manera única a cada cliente.
-
-En el diagrama ER tradicional se representa subrayado.
+Una **relación** representa cómo se asocian dos o más entidades entre sí: un `CLIENTE` **realiza** `PEDIDOS`; un `EMPLEADO` **trabaja en** un `DEPARTAMENTO`; un `ESTUDIANTE` **se matricula en** un `CURSO`. El Modelo ER no solo identifica que existe una asociación, sino que precisa **cuántas** instancias de cada entidad pueden participar en ella (cardinalidad, sección 3.2) y si esa participación es **obligatoria u opcional** (sección 3.3).
 
 ---
 
-# 3. Claves en el modelo de datos
+## 3. Arquitectura y componentes
 
-Las claves permiten identificar registros y establecer relaciones entre las tablas.
+### 3.1. Claves: el mecanismo de identificación y relación
 
-Son fundamentales para comprender cómo funciona una base de datos relacional.
+Las **claves** son el componente que permite, por un lado, identificar de forma única cada instancia de una entidad y, por otro, establecer las relaciones entre entidades una vez transformadas en tablas.
 
-## 3.1 Clave primaria (Primary Key - PK)
-
-Es una columna o combinación de columnas que identifica de manera única cada registro de una tabla.
-
-Características:
-
-- No puede repetirse.
-- No puede contener valores NULL.
-- Cada tabla puede tener una sola restricción PRIMARY KEY.
-- Puede estar compuesta por una o varias columnas.
-
-Ejemplo:
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100),
-    correo VARCHAR(150)
-);
-```
-
-En este ejemplo, id_cliente identifica de manera única a cada cliente.
-
-## 3.2 Clave foránea (Foreign Key - FK)
-
-Es una columna o conjunto de columnas que establece una relación con una clave primaria o una clave única de otra tabla.
-
-Su función principal es mantener la integridad referencial.
-
-Ejemplo:
-
-Tenemos dos tablas:
-
-CLIENTE
-
-| id_cliente (PK) | nombre |
+| Tipo de clave | Definición |
 |---|---|
-| 1 | Carlos |
-| 2 | María |
+| **Clave candidata (*candidate key*)** | Cualquier atributo, o combinación de atributos, que puede identificar de forma única cada instancia de una entidad. Una entidad puede tener varias claves candidatas (por ejemplo, `id_empleado`, `numero_documento` y `correo_corporativo` pueden ser todas candidatas si cada una es única). |
+| **Clave primaria (*primary key*, PK)** | La clave candidata que se **selecciona** como identificador oficial de la entidad/tabla. No admite valores nulos ni duplicados, y cada tabla tiene exactamente una. |
+| **Clave alterna (*alternate key*)** | Las claves candidatas que **no** fueron elegidas como primaria, pero que aun así deben protegerse mediante una restricción `UNIQUE` para preservar su unicidad real en el negocio. |
+| **Clave foránea (*foreign key*, FK)** | Un atributo (o conjunto de atributos) de una entidad que referencia la clave primaria de otra entidad, materializando una relación y garantizando la **integridad referencial**: no puede existir un valor de clave foránea que no corresponda a un valor existente en la tabla referenciada. |
+| **Clave compuesta (*composite key*)** | Una clave (primaria, candidata o foránea) formada por dos o más columnas, necesaria cuando ningún atributo individual identifica la instancia de forma única (frecuente en entidades débiles y en entidades asociativas, sección 3.4). |
+| **Clave natural vs. clave sustituta (*surrogate key*)** | Una **clave natural** proviene de un atributo con significado propio en el negocio (un número de documento, un código de producto ya existente); una **clave sustituta** es un identificador artificial, sin significado de negocio, generado exclusivamente para identificar el registro (un entero autoincremental, un UUID). La elección entre ambas es una decisión de diseño con implicaciones técnicas que se detallan en la sección 5.1. |
 
-PEDIDO
+### 3.2. Cardinalidad de las relaciones
 
-| id_pedido (PK) | id_cliente (FK) | total |
+La **cardinalidad** expresa cuántas instancias de una entidad pueden asociarse con instancias de otra entidad a través de una relación determinada.
+
+| Cardinalidad | Descripción | Ejemplo |
 |---|---|---|
-| 100 | 1 | 150000 |
-| 101 | 1 | 80000 |
-| 102 | 2 | 200000 |
+| **Uno a uno (1:1)** | Una instancia de A se relaciona con, como máximo, una instancia de B, y viceversa. | `PERSONA` — `PASAPORTE`: una persona tiene un pasaporte, y cada pasaporte pertenece a una sola persona. |
+| **Uno a muchos (1:N)** | Una instancia de A puede relacionarse con muchas instancias de B, pero cada instancia de B se relaciona con una sola instancia de A. | `CLIENTE` — `PEDIDO`: un cliente puede tener muchos pedidos; cada pedido pertenece a un solo cliente. Es la cardinalidad más frecuente en los sistemas transaccionales. |
+| **Muchos a muchos (N:M)** | Una instancia de A puede relacionarse con muchas instancias de B, y viceversa. | `ESTUDIANTE` — `CURSO`: un estudiante se matricula en varios cursos; un curso tiene varios estudiantes. |
 
-La columna id_cliente de PEDIDO es una clave foránea que referencia a CLIENTE.
+### 3.3. Participación y opcionalidad
 
-Esto significa que cada pedido debe estar asociado a un cliente existente.
+La cardinalidad indica **cuántas** asociaciones son posibles; la **participación** (u opcionalidad) indica si esa asociación es **obligatoria** para cada instancia o si puede existir sin ella. Esto se expresa habitualmente mediante un par de valores **(mínimo, máximo)**:
 
-Ejemplo en SQL:
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100)
-);
-
-CREATE TABLE pedido (
-    id_pedido INT PRIMARY KEY,
-    id_cliente INT NOT NULL,
-    total NUMERIC(12,2),
-
-    CONSTRAINT fk_pedido_cliente
-        FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
-);
-```
-
-## 3.3 Clave candidata (Candidate Key)
-
-Es cualquier atributo o combinación de atributos que puede identificar de manera única un registro.
-
-Ejemplo:
-
-Una tabla de empleados puede tener:
-
-- id_empleado.
-- numero_documento.
-- correo_corporativo.
-
-Si los tres son únicos, pueden ser claves candidatas.
-
-Se selecciona una de ellas como clave primaria.
-
-## 3.4 Clave compuesta (Composite Key)
-
-Es una clave primaria formada por dos o más columnas.
-
-Ejemplo:
-
-Una tabla MATRICULA:
-
-| id_estudiante | id_curso | fecha |
-|---|---|---|
-| 1 | 10 | 2026-01-10 |
-| 1 | 11 | 2026-01-11 |
-| 2 | 10 | 2026-01-12 |
-
-Podemos utilizar una clave primaria compuesta:
-
-```sql
-PRIMARY KEY (id_estudiante, id_curso)
-```
-
-Así evitamos que un mismo estudiante tenga dos registros para el mismo curso en esta estructura.
-
----
-
-# 4. Relaciones (Relationships)
-
-Una relación representa la asociación que existe entre dos o más entidades.
-
-Ejemplos:
-
-- Un CLIENTE realiza PEDIDOS.
-- Un EMPLEADO trabaja en un DEPARTAMENTO.
-- Un ESTUDIANTE se matricula en un CURSO.
-- Un PRODUCTO pertenece a una CATEGORIA.
-
-Las relaciones permiten entender cómo se conecta la información dentro de un sistema.
-
-## 4.1 Cardinalidad
-
-La cardinalidad indica cuántas instancias de una entidad pueden relacionarse con instancias de otra entidad.
-
-Existen tres tipos principales.
-
-### A. Uno a uno (1:1)
-
-Una instancia de una entidad se relaciona con una sola instancia de otra entidad y viceversa.
-
-Ejemplo:
-
-PERSONA — PASAPORTE
-
-Una persona tiene un pasaporte y cada pasaporte pertenece a una sola persona.
-
-```text
-PERSONA  1 -------- 1  PASAPORTE
-```
-
-Otros ejemplos posibles:
-
-- País y capital, bajo determinadas reglas del sistema.
-- Empleado y casillero asignado exclusivamente.
-
-### B. Uno a muchos (1:N)
-
-Una instancia de una entidad puede relacionarse con muchas instancias de otra entidad.
-
-Pero cada instancia de la segunda entidad se relaciona con una sola instancia de la primera.
-
-Ejemplo:
-
-CLIENTE — PEDIDO
-
-Un cliente puede realizar muchos pedidos.
-
-Cada pedido pertenece a un solo cliente.
-
-```text
-CLIENTE  1 -------- N  PEDIDO
-```
-
-Este tipo de relación es muy frecuente en las bases de datos.
-
-### C. Muchos a muchos (N:M)
-
-Una instancia de una entidad puede relacionarse con muchas instancias de otra entidad y viceversa.
-
-Ejemplo:
-
-ESTUDIANTE — CURSO
-
-Un estudiante puede inscribirse en muchos cursos.
-
-Un curso puede tener muchos estudiantes.
-
-```text
-ESTUDIANTE  N -------- M  CURSO
-```
-
-En una base de datos relacional, esta relación normalmente se transforma en una tabla intermedia.
-
-Ejemplo:
-
-ESTUDIANTE:
-
-| id_estudiante | nombre |
+| Notación | Significado |
 |---|---|
-| 1 | Carlos |
-| 2 | María |
+| `(0,1)` | Cero o una asociación (opcional, como máximo una). |
+| `(1,1)` | Exactamente una asociación (obligatoria, no puede ser más de una). |
+| `(0,N)` | Cero o muchas asociaciones (opcional, sin límite superior). |
+| `(1,N)` | Una o muchas asociaciones (obligatoria, al menos una). |
 
-CURSO:
-
-| id_curso | nombre |
-|---|---|
-| 10 | Bases de datos |
-| 11 | Programación |
-
-MATRICULA:
-
-| id_estudiante | id_curso |
-|---|---|
-| 1 | 10 |
-| 1 | 11 |
-| 2 | 10 |
-
-La tabla MATRICULA permite representar la relación muchos a muchos.
-
----
-
-# 5. Participación y opcionalidad
-
-La cardinalidad indica cuántas asociaciones pueden existir, pero también necesitamos conocer si una relación es obligatoria u opcional.
-
-Esto se conoce como participación o restricción de participación.
-
-Ejemplo:
-
-Un cliente puede existir sin haber realizado pedidos.
-
-Pero un pedido debe pertenecer obligatoriamente a un cliente.
-
-Podemos interpretarlo así:
-
-- CLIENTE: puede tener cero o muchos pedidos.
-- PEDIDO: debe pertenecer a un cliente.
-
-En notación de cardinalidad mínima y máxima:
+**Ejemplo**: en la relación `CLIENTE`–`PEDIDO`, un cliente puede existir sin haber realizado ningún pedido todavía, pero un pedido no puede existir sin estar asociado a un cliente:
 
 ```text
 CLIENTE (0,N) -------- (1,1) PEDIDO
 ```
 
-Interpretación:
+Esta distinción es la que determina, en el modelo relacional, si una columna de clave foránea admitirá valores `NULL` o deberá declararse `NOT NULL`: la opcionalidad del modelo ER se traduce directamente en una restricción concreta sobre la tabla.
 
-- Un cliente puede tener entre cero y muchos pedidos.
-- Un pedido debe estar relacionado con exactamente un cliente.
+### 3.4. Entidad asociativa (resolviendo las relaciones N:M)
 
-### Cardinalidad mínima y máxima
-
-| Notación | Significado |
-|---|---|
-| (0,1) | Cero o una relación |
-| (1,1) | Exactamente una relación |
-| (0,N) | Cero o muchas relaciones |
-| (1,N) | Una o muchas relaciones |
-
-Esta distinción es importante para diseñar correctamente las restricciones de las tablas.
-
----
-
-# 6. Entidad asociativa (Associative Entity)
-
-Una entidad asociativa se utiliza para resolver relaciones muchos a muchos.
-
-También se conoce como entidad puente o tabla intermedia.
-
-Ejemplo:
-
-Tenemos:
-
-ESTUDIANTE y CURSO.
-
-Un estudiante puede inscribirse en varios cursos y un curso puede tener varios estudiantes.
-
-La relación original es:
+Una relación **muchos a muchos** no puede representarse directamente mediante una clave foránea simple, porque ninguna de las dos tablas podría almacenar, en una sola columna, múltiples referencias hacia la otra sin violar la atomicidad de los datos. Se resuelve mediante una **entidad asociativa** (también llamada *tabla puente* o *tabla intermedia*): una nueva entidad que participa en dos relaciones **1:N**, una hacia cada una de las entidades originales.
 
 ```text
-ESTUDIANTE N -------- M CURSO
+ESTUDIANTE  N -------- M  CURSO
+
+se transforma en:
+
+ESTUDIANTE  1 ---- N  MATRICULA  N ---- 1  CURSO
 ```
 
-Para implementarla en una base de datos relacional, creamos una entidad intermedia:
+Es importante notar que la entidad asociativa **no es un simple artefacto técnico**: con frecuencia tiene sentido propio dentro del negocio y **atributos propios** que no pertenecen ni a una entidad ni a la otra, sino a la relación en sí misma. En el ejemplo anterior, `MATRICULA` puede tener sus propios atributos: `fecha_matricula`, `nota_final`, `estado`, información que describe la matrícula como hecho concreto, no al estudiante ni al curso por separado.
 
-```text
-ESTUDIANTE 1 ---- N MATRICULA N ---- 1 CURSO
-```
+### 3.5. Notaciones gráficas
 
-La entidad MATRICULA puede tener atributos propios:
+Existen varias convenciones para representar gráficamente un modelo ER; las dos más extendidas son:
 
-- id_matricula.
-- fecha_matricula.
-- nota_final.
-- estado.
-
-Esto es importante porque la matrícula no solamente conecta dos entidades: también almacena información sobre la relación.
-
----
-
-# 7. Notaciones utilizadas en los diagramas ER
-
-Existen diferentes formas de representar un modelo entidad-relación.
-
-Las dos más conocidas son:
-
-## 7.1 Notación de Chen
-
-Es una notación tradicional.
-
-Utiliza:
-
-- Rectángulos: entidades.
-- Óvalos: atributos.
-- Rombos: relaciones.
-- Óvalos subrayados: atributos clave.
-- Óvalos dobles: atributos multivaluados.
-- Óvalos discontinuos: atributos derivados.
-- Rectángulos dobles: entidades débiles.
-- Rombos dobles: relaciones identificadoras.
-
-Ejemplo conceptual:
-
-```text
-              (nombre)
-                 |
-                 |
-          [CLIENTE]
-                 |
-                 |
-              REALIZA
-                 |
-                 |
-              [PEDIDO]
-                 |
-                 |
-             (fecha)
-```
-
-## 7.2 Notación Crow's Foot (Pata de cuervo)
-
-Es muy utilizada en herramientas de modelado de bases de datos.
-
-Representa las relaciones mediante líneas y símbolos que indican cardinalidad y opcionalidad.
-
-Ejemplo:
+- **Notación de Chen**: la notación original, que usa rectángulos para entidades, óvalos para atributos (óvalos dobles para los multivaluados, discontinuos para los derivados, subrayados para los atributos clave) y rombos para las relaciones.
+- **Notación Crow's Foot (pata de cuervo)**: la más utilizada actualmente en herramientas de modelado, donde la cardinalidad y la opcionalidad se representan mediante símbolos en los extremos de las líneas que conectan las entidades (por ejemplo, `||` para "exactamente uno", `o<` para "cero o muchos").
 
 ```text
 CLIENTE ||------o< PEDIDO
 ```
 
-Interpretación:
-
-- Un cliente puede tener cero o muchos pedidos.
-- Cada pedido pertenece a un solo cliente.
-
-Símbolos habituales:
-
-| Símbolo | Significado |
-|---|---|
-| `||` | Exactamente uno |
-| `o|` | Cero o uno |
-| `|<` | Uno o muchos |
-| `o<` | Cero o muchos |
-
-La pata de cuervo representa el lado de muchos.
+Esta línea se interpreta como: un cliente tiene cero o muchos pedidos (`o<`), y cada pedido pertenece a exactamente un cliente (`||`), combinando en una sola notación la cardinalidad y la participación descritas en las secciones 3.2 y 3.3.
 
 ---
 
-# 8. Del modelo ER al modelo relacional
+## 4. Funcionamiento interno: del Modelo ER al modelo relacional
 
-Este es uno de los puntos más importantes del tema.
+### 4.1. Los tres niveles de modelado
 
-El modelo ER permite diseñar conceptualmente la estructura de los datos.
+Antes de transformar un modelo ER en tablas reales, conviene distinguir tres niveles de abstracción progresivos, cada uno con un propósito distinto:
 
-El modelo relacional representa esos datos mediante tablas, columnas, claves y restricciones.
-
-Por eso, necesitamos transformar el diseño ER en una estructura relacional.
-
-### Reglas generales de transformación
-
-**1. Entidad → Tabla**
-
-Cada entidad fuerte generalmente se transforma en una tabla.
-
-Ejemplo:
-
-```text
-Entidad: CLIENTE
-
-Tabla: cliente
-```
-
-**2. Atributo → Columna**
-
-Cada atributo se transforma normalmente en una columna.
-
-Ejemplo:
-
-```text
-CLIENTE
-- id_cliente
-- nombre
-- correo
-```
-
-**3. Identificador → Clave primaria**
-
-El atributo identificador se transforma en PRIMARY KEY.
-
-**4. Relación 1:N → Clave foránea**
-
-La clave primaria del lado uno se coloca como clave foránea en la tabla del lado muchos.
-
-Ejemplo:
-
-```text
-CLIENTE 1 -------- N PEDIDO
-```
-
-La tabla PEDIDO contiene id_cliente como FK.
-
-**5. Relación 1:1 → Clave foránea con restricción UNIQUE**
-
-Se puede colocar una FK en una de las tablas y agregar UNIQUE para evitar múltiples asociaciones.
-
-La ubicación depende de las reglas de participación y del diseño.
-
-**6. Relación N:M → Tabla intermedia**
-
-Se crea una tabla asociativa que contiene las claves foráneas de ambas entidades.
-
-**7. Atributo multivaluado → Tabla independiente**
-
-Se crea otra tabla para almacenar los diferentes valores.
-
-**8. Atributo compuesto → Columnas independientes**
-
-Por ejemplo, una dirección puede dividirse en ciudad, calle y código postal, si el sistema necesita consultar esos componentes por separado.
-
----
-
-# 9. Ejemplo práctico: Modelo ER de una tienda
-
-Vamos a construir un modelo de una tienda que vende productos a sus clientes.
-
-## 9.1 Identificación de entidades
-
-Identificamos los principales elementos del sistema:
-
-- CLIENTE.
-- PEDIDO.
-- PRODUCTO.
-- CATEGORIA.
-- DETALLE_PEDIDO.
-
-## 9.2 Identificación de atributos
-
-### CLIENTE
-
-- id_cliente (PK).
-- nombre.
-- apellido.
-- correo.
-- telefono.
-
-### PEDIDO
-
-- id_pedido (PK).
-- fecha_pedido.
-- estado.
-- id_cliente (FK).
-
-### PRODUCTO
-
-- id_producto (PK).
-- nombre.
-- precio.
-- stock.
-- id_categoria (FK).
-
-### CATEGORIA
-
-- id_categoria (PK).
-- nombre.
-- descripcion.
-
-### DETALLE_PEDIDO
-
-- id_pedido (PK, FK).
-- id_producto (PK, FK).
-- cantidad.
-- precio_unitario.
-
-## 9.3 Identificación de relaciones
-
-| Relación | Cardinalidad | Explicación |
+| Nivel | Qué define | Independencia del motor |
 |---|---|---|
-| CLIENTE - PEDIDO | 1:N | Un cliente puede realizar varios pedidos |
-| PEDIDO - PRODUCTO | N:M | Un pedido puede incluir varios productos |
-| CATEGORIA - PRODUCTO | 1:N | Una categoría puede tener varios productos |
-| PEDIDO - DETALLE_PEDIDO | 1:N | Un pedido contiene uno o varios detalles |
-| PRODUCTO - DETALLE_PEDIDO | 1:N | Un producto puede aparecer en muchos detalles |
+| **Conceptual** | Entidades, relaciones y reglas de negocio, en un lenguaje cercano al dominio del negocio. | Totalmente independiente de cualquier motor de base de datos. |
+| **Lógico** | Tablas, columnas, claves primarias y foráneas, normalización, pero todavía sin tipos de datos específicos de un motor. | Independiente del motor, aunque ya expresado en términos relacionales. |
+| **Físico** | Implementación concreta: tipos de datos exactos, restricciones, índices, mecanismos de generación de identificadores, particionamiento, tablespaces. | Específico de un motor (PostgreSQL, Oracle Database), y puede variar incluso entre versiones de un mismo motor. |
 
-## 9.4 Diagrama ER
+El Modelo ER, tal como se ha descrito hasta aquí, corresponde al **nivel conceptual** (y, en su versión más detallada con atributos y claves definidos, ya se acerca al **nivel lógico**). El trabajo de un DBA incluye llevar ese diseño hasta el **nivel físico**, tomando decisiones que ya son propias del motor concreto que administrará esos datos.
+
+### 4.2. Reglas generales de transformación
+
+El paso del modelo ER al modelo relacional sigue un conjunto de reglas sistemáticas:
+
+1. **Entidad fuerte → Tabla**: cada entidad fuerte se transforma en una tabla independiente, con su propia clave primaria.
+2. **Atributo simple → Columna**: cada atributo simple se convierte en una columna de la tabla correspondiente.
+3. **Atributo clave → `PRIMARY KEY`**: el atributo identificador de la entidad se declara como clave primaria de la tabla.
+4. **Atributo compuesto → Varias columnas (o tabla aparte)**: se descompone en sus componentes como columnas independientes si no se necesita consultarlos como una unidad separada; se traslada a una tabla propia si el componente tiene relaciones propias con otras entidades.
+5. **Atributo multivaluado → Tabla independiente**: se crea una tabla relacionada mediante clave foránea hacia la entidad original, nunca una columna que almacene varios valores.
+6. **Relación 1:N → Clave foránea en el lado "muchos"**: la clave primaria del lado "uno" se incorpora como columna de clave foránea en la tabla del lado "muchos".
+7. **Relación 1:1 → Clave foránea con restricción `UNIQUE`**: se coloca una clave foránea en una de las dos tablas (la elección depende de cuál de las dos entidades tiene participación opcional) y se restringe con `UNIQUE` para impedir que una misma instancia se asocie con más de una del otro lado.
+8. **Relación N:M → Tabla asociativa**: se crea una nueva tabla (sección 3.4) que contiene, como mínimo, las claves foráneas hacia ambas entidades, habitualmente combinadas como clave primaria compuesta.
+9. **Entidad débil → Tabla con clave compuesta**: la tabla resultante incorpora, como parte de su clave primaria, la clave foránea hacia su entidad propietaria, combinada con su propio atributo discriminador parcial.
+
+### 4.3. Entidad débil transformada
+
+Retomando el ejemplo de la sección 2.2:
 
 ```text
-CLIENTE
---------
-PK id_cliente
-   nombre
-   apellido
-   correo
-   telefono
-     |
-     | 1
-     |
-     | N
-PEDIDO
---------
-PK id_pedido
-   fecha_pedido
-   estado
-FK id_cliente
-     |
-     | 1
-     |
-     | N
-DETALLE_PEDIDO
---------------
-PK, FK id_pedido
-PK, FK id_producto
-       cantidad
-       precio_unitario
-     |
-     | N
-     |
-     | 1
-PRODUCTO
---------
-PK id_producto
-   nombre
-   precio
-   stock
-FK id_categoria
-     |
-     | N
-     |
-     | 1
-CATEGORIA
----------
-PK id_categoria
-   nombre
-   descripcion
+EMPLEADO (entidad fuerte)        BENEFICIARIO (entidad débil)
+  id_empleado (PK)                 id_empleado (PK, FK)
+  nombre                           numero_beneficiario (PK)
+                                    nombre
+                                    parentesco
 ```
 
-La entidad DETALLE_PEDIDO resuelve la relación muchos a muchos entre PEDIDO y PRODUCTO.
+La clave primaria de `beneficiario` queda compuesta por `(id_empleado, numero_beneficiario)`: el primer componente es, a la vez, la clave foránea que la vincula con su entidad propietaria, exactamente como anticipa la regla 9 anterior.
 
-## 9.5 Implementación en PostgreSQL
+---
 
-Ahora transformamos nuestro modelo en tablas utilizando SQL.
+## 5. Conceptos técnicos importantes
+
+### 5.1. Claves naturales frente a claves sustitutas (*surrogate keys*)
+
+Esta es una de las decisiones de diseño más relevantes al transformar el modelo ER en tablas reales, y tiene consecuencias técnicas directas:
+
+- Una **clave natural** (por ejemplo, un número de documento de identidad, un código de producto ya definido por el negocio) tiene la ventaja de tener significado por sí misma, pero el riesgo de que, si cambia en el negocio o resulta no ser tan única como se asumió, su modificación se propague de forma costosa a todas las tablas que la referencian como clave foránea.
+- Una **clave sustituta** (un entero autogenerado, un UUID) es estable por definición (nunca cambia porque no tiene significado de negocio que pueda cambiar), simplifica las relaciones entre tablas, y suele ocupar menos espacio e indexarse de forma más eficiente que una clave natural compuesta por varias columnas. Su desventaja es que no aporta significado por sí misma y requiere, casi siempre, una restricción `UNIQUE` adicional sobre la clave natural correspondiente para seguir garantizando su unicidad real en el negocio.
+
+Ambos motores ofrecen mecanismos nativos para generar claves sustitutas numéricas de forma automática, aunque con una evolución histórica distinta:
+
+- **PostgreSQL**: el mecanismo subyacente es siempre una **secuencia** (`SEQUENCE`), un objeto independiente que genera valores incrementales. El tipo `serial`/`bigserial` (una convención histórica de PostgreSQL) crea automáticamente una secuencia asociada a la columna; desde PostgreSQL 10, la sintaxis estándar **`GENERATED ALWAYS AS IDENTITY`** cumple el mismo propósito siguiendo más de cerca el estándar SQL, y es la forma recomendada actualmente.
+- **Oracle Database**: históricamente, antes de la versión 12c, la generación automática de claves se implementaba combinando una **secuencia** (`CREATE SEQUENCE`) con un *trigger* que asignaba su siguiente valor en cada `INSERT`. Desde Oracle Database 12c, existe la sintaxis estándar **`GENERATED ALWAYS AS IDENTITY`**, equivalente en su propósito a la de PostgreSQL, que internamente sigue apoyándose en una secuencia administrada por el propio motor, sin necesidad de un *trigger* explícito.
+
+### 5.2. Integridad referencial y acciones ante modificaciones (`ON DELETE` / `ON UPDATE`)
+
+Una clave foránea no solo exige que el valor referenciado exista: también permite definir **qué debe ocurrir** si el registro referenciado en la tabla "padre" se modifica o se elimina. Esto se define mediante cláusulas de acción referencial, soportadas (con la misma semántica general) tanto en PostgreSQL como en Oracle Database:
+
+| Acción | Comportamiento |
+|---|---|
+| `RESTRICT` / `NO ACTION` | Impide la eliminación o modificación del registro padre si existen registros hijos que lo referencian. |
+| `CASCADE` | Propaga la eliminación o modificación hacia los registros hijos correspondientes. |
+| `SET NULL` | Al eliminar o modificar el padre, la clave foránea del hijo se establece en `NULL` (solo válido si la columna admite valores nulos, lo cual depende de la opcionalidad definida en el modelo ER, sección 3.3). |
+| `SET DEFAULT` | Al eliminar o modificar el padre, la clave foránea del hijo toma su valor por defecto definido. |
+
+La elección de una acción u otra **no es un detalle técnico menor**: depende directamente de la regla de negocio que el modelo ER debió capturar. Por ejemplo, si un `PEDIDO` requiere obligatoriamente un `CLIENTE` (participación `(1,1)`), normalmente no tendría sentido permitir `SET NULL`; la pregunta de negocio real (¿se puede eliminar un cliente que ya tiene pedidos?) determina si corresponde `RESTRICT` o `CASCADE`.
+
+### 5.3. Relación entre el Modelo ER y la normalización
+
+El Modelo ER y la **normalización** son conceptos relacionados pero distintos: el Modelo ER identifica qué entidades y relaciones existen en el negocio; la normalización es el proceso posterior que verifica y ajusta esas tablas para eliminar redundancias y evitar anomalías de actualización, inserción o eliminación, aplicando un conjunto progresivo de reglas (Primera, Segunda y Tercera Forma Normal, entre otras). Un modelo ER bien construido —en particular, uno que identifica correctamente los atributos multivaluados y compuestos, y que no mezcla atributos de distintas entidades dentro de una sola— suele acercarse de forma natural a un diseño ya normalizado, pero ambos procesos son analíticamente distintos y se estudian con mayor profundidad en un tema dedicado.
+
+---
+
+## 6. Ejemplos ilustrativos
+
+Los siguientes fragmentos son ilustrativos: muestran cómo los conceptos anteriores se traducen en estructuras reales en cada motor. No son una secuencia de pasos para ejecutar.
+
+### 6.1. Relación 1:N con clave foránea (PostgreSQL)
 
 ```sql
 CREATE TABLE cliente (
-    id_cliente INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    apellido VARCHAR(100) NOT NULL,
-    correo VARCHAR(150) UNIQUE,
-    telefono VARCHAR(20)
-);
-
-CREATE TABLE categoria (
-    id_categoria INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    descripcion TEXT
-);
-
-CREATE TABLE producto (
-    id_producto INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(150) NOT NULL,
-    precio NUMERIC(12,2) NOT NULL,
-    stock INT NOT NULL DEFAULT 0,
-    id_categoria INT NOT NULL,
-
-    CONSTRAINT fk_producto_categoria
-        FOREIGN KEY (id_categoria)
-        REFERENCES categoria(id_categoria),
-
-    CONSTRAINT chk_producto_precio
-        CHECK (precio >= 0),
-
-    CONSTRAINT chk_producto_stock
-        CHECK (stock >= 0)
+    id_cliente  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre      VARCHAR(100) NOT NULL,
+    correo      VARCHAR(150) UNIQUE
 );
 
 CREATE TABLE pedido (
-    id_pedido INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    fecha_pedido TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    estado VARCHAR(30) NOT NULL,
-    id_cliente INT NOT NULL,
+    id_pedido   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente  INTEGER NOT NULL,
+    fecha       DATE NOT NULL DEFAULT CURRENT_DATE,
 
     CONSTRAINT fk_pedido_cliente
         FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
-);
-
-CREATE TABLE detalle_pedido (
-    id_pedido INT NOT NULL,
-    id_producto INT NOT NULL,
-    cantidad INT NOT NULL,
-    precio_unitario NUMERIC(12,2) NOT NULL,
-
-    PRIMARY KEY (id_pedido, id_producto),
-
-    CONSTRAINT fk_detalle_pedido
-        FOREIGN KEY (id_pedido)
-        REFERENCES pedido(id_pedido),
-
-    CONSTRAINT fk_detalle_producto
-        FOREIGN KEY (id_producto)
-        REFERENCES producto(id_producto),
-
-    CONSTRAINT chk_detalle_cantidad
-        CHECK (cantidad > 0),
-
-    CONSTRAINT chk_detalle_precio
-        CHECK (precio_unitario >= 0)
+        REFERENCES cliente (id_cliente)
+        ON DELETE RESTRICT
 );
 ```
 
-Observa cómo el diseño ER se transforma en tablas reales.
+La columna `id_cliente` en `pedido` materializa la relación `CLIENTE (1) — (N) PEDIDO`; su declaración `NOT NULL` refleja que la participación de `PEDIDO` en la relación es obligatoria `(1,1)`, y `ON DELETE RESTRICT` impide eliminar un cliente mientras existan pedidos asociados a él.
 
-También puedes identificar:
-
-- PRIMARY KEY: identifica cada registro.
-- FOREIGN KEY: establece relaciones.
-- NOT NULL: obliga a proporcionar un valor.
-- UNIQUE: evita duplicados.
-- CHECK: valida determinadas condiciones.
-- DEFAULT: establece un valor predeterminado.
-
----
-
-# 10. Diferencia entre modelo conceptual, lógico y físico
-
-Es importante comprender que el diseño de una base de datos puede desarrollarse en diferentes niveles.
-
-## 10.1 Modelo conceptual
-
-Representa la información desde una perspectiva general del negocio.
-
-Se concentra en:
-
-- Entidades.
-- Relaciones.
-- Reglas del negocio.
-- Conceptos principales.
-
-No necesita definir tipos de datos ni detalles específicos de un motor de base de datos.
-
-Ejemplo:
-
-```text
-CLIENTE 1 -------- N PEDIDO
-```
-
-## 10.2 Modelo lógico
-
-Define con mayor detalle cómo se organizará la información.
-
-Incluye:
-
-- Entidades o tablas.
-- Atributos o columnas.
-- Claves primarias.
-- Claves foráneas.
-- Relaciones.
-- Normalización.
-
-Todavía es independiente de detalles específicos de implementación del motor.
-
-## 10.3 Modelo físico
-
-Representa cómo se implementará realmente la base de datos en un sistema gestor específico.
-
-Incluye:
-
-- Nombre de tablas.
-- Tipos de datos.
-- Restricciones.
-- Índices.
-- Secuencias o mecanismos de generación de identificadores.
-- Particionamiento.
-- Consideraciones de almacenamiento.
-
-Ejemplo:
+### 6.2. La misma relación 1:N (Oracle Database)
 
 ```sql
 CREATE TABLE cliente (
-    id_cliente BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
+    id_cliente  NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre      VARCHAR2(100) NOT NULL,
+    correo      VARCHAR2(150) UNIQUE
+);
+
+CREATE TABLE pedido (
+    id_pedido   NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente  NUMBER NOT NULL,
+    fecha       DATE DEFAULT SYSDATE NOT NULL,
+
+    CONSTRAINT fk_pedido_cliente
+        FOREIGN KEY (id_cliente)
+        REFERENCES cliente (id_cliente)
 );
 ```
 
-Aquí ya estamos definiendo detalles de implementación para PostgreSQL.
+El mismo diseño conceptual se expresa con los tipos de datos propios de Oracle (`NUMBER`, `VARCHAR2`, `SYSDATE`) y su propia sintaxis de columna identidad (disponible desde la versión 12c, equivalente en propósito a la de PostgreSQL, como se explicó en la sección 5.1), ilustrando que el **modelo lógico es el mismo**, pero su **implementación física** difiere según el motor.
 
-### Comparación
+### 6.3. Resolución de una relación N:M mediante entidad asociativa
 
-| Característica | Conceptual | Lógico | Físico |
-|---|---|---|---|
-| Entidades | Sí | Sí | Se implementan como tablas |
-| Atributos | Generales | Detallados | Columnas |
-| Relaciones | Sí | Sí | Claves y restricciones |
-| Tipos de datos | No | Generalmente no específicos | Sí |
-| Motor de BD | Independiente | Independiente | Específico |
-| Índices | No | No necesariamente | Sí |
+```sql
+CREATE TABLE estudiante (
+    id_estudiante INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre        VARCHAR(100) NOT NULL
+);
 
----
+CREATE TABLE curso (
+    id_curso INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre   VARCHAR(100) NOT NULL
+);
 
-# 11. Errores comunes al diseñar un modelo ER
+CREATE TABLE matricula (
+    id_estudiante INTEGER NOT NULL,
+    id_curso      INTEGER NOT NULL,
+    fecha         DATE NOT NULL DEFAULT CURRENT_DATE,
+    nota_final    NUMERIC(4,2),
 
-Un DBA debe aprender a identificar errores de diseño porque pueden ocasionar problemas de integridad, mantenimiento y rendimiento.
+    PRIMARY KEY (id_estudiante, id_curso),
 
-### 1. No definir claves primarias
+    CONSTRAINT fk_matricula_estudiante
+        FOREIGN KEY (id_estudiante) REFERENCES estudiante (id_estudiante),
 
-Sin una identificación única, puede ser difícil distinguir los registros y relacionarlos correctamente.
+    CONSTRAINT fk_matricula_curso
+        FOREIGN KEY (id_curso) REFERENCES curso (id_curso)
+);
+```
 
-### 2. No identificar correctamente las cardinalidades
+La tabla `matricula` es la entidad asociativa descrita en la sección 3.4: su clave primaria compuesta `(id_estudiante, id_curso)` impide que un mismo estudiante se matricule dos veces en el mismo curso, y el atributo `nota_final` ilustra cómo una relación N:M puede tener información propia que no pertenece a ninguna de las dos entidades originales por separado.
 
-Ejemplo:
+### 6.4. Atributo multivaluado resuelto como tabla independiente
 
-Diseñar una relación 1:1 cuando realmente debería ser 1:N.
+```sql
+CREATE TABLE telefono_cliente (
+    id_telefono INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente  INTEGER NOT NULL,
+    telefono    VARCHAR(20) NOT NULL,
 
-Esto puede limitar incorrectamente el almacenamiento de información.
+    CONSTRAINT fk_telefono_cliente
+        FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+        ON DELETE CASCADE
+);
+```
 
-### 3. No resolver relaciones muchos a muchos
-
-En una base de datos relacional, normalmente necesitamos una tabla intermedia.
-
-### 4. Duplicar información innecesariamente
-
-Por ejemplo, guardar el nombre completo de un cliente repetidamente en cada pedido, cuando podemos relacionar los pedidos mediante id_cliente.
-
-### 5. No definir correctamente la opcionalidad
-
-Permitir NULL cuando el dato debería ser obligatorio o exigir un dato que realmente puede ser opcional.
-
-### 6. No definir restricciones de integridad
-
-Una estructura puede permitir valores inválidos si no se definen correctamente sus restricciones.
-
-### 7. Diseñar sin comprender las reglas del negocio
-
-Antes de crear una estructura es necesario comprender cómo funciona el sistema.
-
-Por ejemplo:
-
-¿Un cliente puede tener varios pedidos?
-
-¿Un pedido puede existir sin cliente?
-
-¿Un producto puede pertenecer a varias categorías?
-
-Las respuestas determinan el diseño.
+Permite que un mismo cliente tenga múltiples números telefónicos (regla 5 de la sección 4.2), en lugar de almacenarlos como una lista separada por comas dentro de una sola columna, lo cual impediría consultar, indexar o validar cada número de forma independiente.
 
 ---
 
-# 12. Relación entre el Modelo ER y la normalización
+## 7. Enfoque profesional DBA
 
-El modelo ER permite identificar entidades y relaciones. La normalización ayuda a organizar las tablas para reducir redundancias y evitar anomalías en los datos.
-
-Son conceptos relacionados, pero no son lo mismo.
-
-Las formas normales más importantes son:
-
-**Primera Forma Normal (1FN)**
-
-- Cada columna debe almacenar valores atómicos.
-- No se deben almacenar listas de valores en una misma celda.
-- Cada registro debe poder identificarse.
-
-**Segunda Forma Normal (2FN)**
-
-- Debe cumplir la 1FN.
-- Cada atributo no clave debe depender de la clave primaria completa.
-- Es especialmente importante cuando existen claves compuestas.
-
-**Tercera Forma Normal (3FN)**
-
-- Debe cumplir la 2FN.
-- Los atributos no clave no deben depender transitivamente de la clave primaria.
-
-Ejemplo de una estructura problemática:
-
-| id_cliente | nombre_cliente | ciudad | codigo_postal |
-|---|---|---|---|
-| 1 | Carlos | Barranquilla | 080001 |
-| 2 | María | Barranquilla | 080001 |
-
-Dependiendo de las reglas del sistema, podemos separar la información de ciudad en otra tabla y relacionarla mediante una clave.
-
-La normalización se estudiará con mayor profundidad en otro día del plan.
+- **Leer esquemas existentes como un modelo ER implícito**: ante una base de datos heredada, el DBA debe poder reconstruir mentalmente, a partir de las tablas, claves primarias y foráneas existentes, cuáles son las entidades, relaciones y reglas de participación que el diseño original pretendía representar, incluso sin documentación formal.
+- **Participar en revisiones de diseño antes de la implementación**: detectar en el modelo ER (o en el modelo lógico derivado de él) relaciones mal definidas, cardinalidades incorrectas o atributos multivaluados no resueltos es mucho menos costoso que corregirlos después de que la tabla ya tiene datos de producción y aplicaciones dependientes.
+- **Evaluar el impacto de las acciones referenciales**: decidir entre `RESTRICT`, `CASCADE` o `SET NULL` (sección 5.2) tiene consecuencias operativas reales (por ejemplo, un `ON DELETE CASCADE` mal aplicado puede eliminar en cadena mucha más información de la que el usuario que ejecutó la operación esperaba); el DBA debe verificar que estas acciones reflejen la regla de negocio real, no una elección arbitraria o por comodidad.
+- **Entender la relación entre el diseño ER y el rendimiento**: toda clave foránea implica, en la práctica, columnas que se usarán frecuentemente en combinaciones (*joins*) entre tablas; el DBA debe asegurarse de que esas columnas estén correctamente indexadas, y de que las relaciones N:M resueltas mediante tablas asociativas no se conviertan en cuellos de botella por falta de índices sobre sus claves foráneas.
+- **Distinguir los tres niveles de modelado al comunicarse con distintos interlocutores**: con analistas de negocio, el DBA debe poder hablar en términos del modelo conceptual (entidades y relaciones); con desarrolladores, en términos del modelo lógico; y al implementar o afinar el sistema, debe dominar el modelo físico específico del motor administrado.
+- **Elegir con criterio entre claves naturales y sustitutas**: una decisión que el DBA debe poder argumentar técnicamente (estabilidad del valor, tamaño, rendimiento de índices), no limitarse a replicar una convención por costumbre.
+- **Detectar relaciones muchos a muchos no resueltas**: un error de diseño frecuente es intentar representar una relación N:M mediante columnas repetidas o listas de valores dentro de una sola columna; el DBA debe poder identificar este patrón y proponer la entidad asociativa correspondiente.
 
 ---
 
-# 13. Herramientas para diseñar diagramas ER
+## 8. Consideraciones técnicas
 
-Existen herramientas que permiten construir diagramas de bases de datos y visualizar sus relaciones.
-
-Algunas opciones:
-
-1. **DBeaver:** permite visualizar y generar diagramas ER a partir de bases de datos existentes.
-2. **dbdiagram.io:** permite diseñar diagramas utilizando una sintaxis sencilla.
-3. **Draw.io (diagrams.net):** permite crear diagramas manualmente.
-4. **MySQL Workbench:** permite diseñar modelos de bases de datos y diagramas ER.
-5. **ERDPlus:** herramienta educativa para practicar modelos ER.
-
-Para practicar con PostgreSQL puedes utilizar DBeaver, especialmente porque permite comparar el diseño con las tablas que realmente existen en una base de datos.
+- **El modelo ER no sustituye a la normalización, ni viceversa**: son herramientas complementarias (sección 5.3); un modelo ER correctamente construido facilita la normalización posterior, pero no la garantiza automáticamente.
+- **Una cardinalidad mal identificada es costosa de corregir después**: diseñar una relación como `1:1` cuando en realidad el negocio permite `1:N` (o a la inversa) limita incorrectamente qué información puede almacenarse, y corregirlo una vez el sistema está en producción, con datos y aplicaciones dependientes, implica cambios estructurales de mayor riesgo.
+- **No definir correctamente la opcionalidad genera dos tipos de problema simétricos**: permitir `NULL` en una columna que el negocio exige como obligatoria abre la puerta a datos incompletos; exigir un valor que el negocio permite dejar vacío fuerza a las aplicaciones a inventar valores ficticios para poder insertar un registro.
+- **Las entidades débiles y las claves compuestas incrementan la complejidad de las relaciones dependientes**: toda tabla que referencie a una entidad débil debe replicar, como parte de su propia clave foránea, la clave compuesta completa de esa entidad, lo que puede volver más compleja la estructura si la dependencia se extiende a varios niveles.
+- **Los atributos derivados no almacenados tienen un costo de cómputo en cada consulta**: la decisión de no almacenar un atributo derivado (como la edad, calculada desde la fecha de nacimiento) evita inconsistencias, pero implica recalcularlo cada vez que se consulta; en consultas muy frecuentes sobre grandes volúmenes, esto puede ser una consideración de rendimiento a evaluar, sin que ello implique necesariamente volver a almacenarlo de forma redundante.
+- **La sintaxis de columnas identidad no es intercambiable entre motores sin verificar la versión**: `GENERATED ALWAYS AS IDENTITY` está disponible en PostgreSQL desde la versión 10 y en Oracle Database desde la versión 12c; en versiones anteriores de cada motor, la generación de claves sustitutas requiere los mecanismos previos descritos en la sección 5.1 (secuencias explícitas, con o sin *trigger* según el motor).
 
 ---
 
-# 14. ¿Qué debe saber un DBA sobre el Modelo ER?
+## 9. Resumen conceptual
 
-Al terminar este tema debes poder:
-
-- Explicar qué es un modelo entidad-relación.
-- Identificar entidades en un escenario real.
-- Diferenciar entidades fuertes y débiles.
-- Identificar atributos y sus diferentes tipos.
-- Reconocer claves primarias y foráneas.
-- Diferenciar claves candidatas y compuestas.
-- Identificar relaciones 1:1, 1:N y N:M.
-- Comprender la participación y opcionalidad.
-- Identificar entidades asociativas.
-- Interpretar diagramas ER.
-- Transformar un modelo ER en tablas relacionales.
-- Reconocer la diferencia entre modelo conceptual, lógico y físico.
-- Comprender cómo las decisiones de diseño afectan la integridad de los datos.
+- El **Modelo Entidad-Relación** es una técnica de modelado conceptual que representa la información de un sistema mediante **entidades**, **atributos** y **relaciones**, de forma independiente del motor de base de datos que finalmente la almacenará.
+- Las **entidades** pueden ser **fuertes** (identificables por sí mismas) o **débiles** (dependientes de otra entidad para su identificación); los **atributos** se clasifican en simples, compuestos, multivaluados, derivados y clave, y cada tipo tiene una transformación propia al modelo relacional.
+- Las **claves** (candidata, primaria, alterna, foránea, compuesta, natural o sustituta) son el mecanismo que identifica cada registro y materializa las relaciones entre tablas; la **cardinalidad** (1:1, 1:N, N:M) y la **participación/opcionalidad** determinan cómo se restringen esas relaciones.
+- Las relaciones **muchos a muchos** se resuelven siempre mediante una **entidad asociativa** (tabla intermedia), que puede además tener atributos propios de la relación.
+- El paso del modelo ER al modelo relacional sigue reglas sistemáticas de transformación, y se desarrolla a través de tres niveles de abstracción progresivos: **conceptual, lógico y físico**, siendo este último el único específico de un motor concreto (PostgreSQL u Oracle Database).
+- Decisiones como elegir entre clave natural o sustituta, y definir correctamente las acciones referenciales (`ON DELETE`/`ON UPDATE`), no son detalles menores de sintaxis: son decisiones de diseño con consecuencias directas sobre la integridad, el rendimiento y el comportamiento del sistema en producción.
 
 ---
 
-# 17. Recursos para profundizar
+## Referencias y documentación oficial
 
-Para complementar el estudio puedes consultar:
-
-- **PostgreSQL Documentation:** https://www.postgresql.org/docs/
-- **IBM - Entity Relationship Modeling:** https://www.ibm.com/think/topics/entity-relationship-diagram
-- **ERDPlus:** https://erdplus.com/
-- **DBeaver Documentation:** https://dbeaver.com/docs/dbeaver/
-
-Se recomienda practicar los diagramas y después implementar las estructuras utilizando SQL.
-
----
-
-# 18. Resumen final
-
-El Modelo Entidad-Relación es una herramienta fundamental para diseñar bases de datos.
-
-Sus tres elementos principales son:
-
-| Elemento | Función |
-|---|---|
-| Entidad | Representa un objeto o concepto que queremos almacenar |
-| Atributo | Describe las características de una entidad |
-| Relación | Representa cómo se conectan las entidades |
-
-Las tres cardinalidades principales son:
-
-- 1:1 — Uno a uno.
-- 1:N — Uno a muchos.
-- N:M — Muchos a muchos.
-
-Las claves principales que debes conocer son:
-
-- PK — Primary Key.
-- FK — Foreign Key.
-- Candidate Key — Clave candidata.
-- Composite Key — Clave compuesta.
-
-**Idea fundamental para recordar:**
-
-El modelo ER permite comprender y diseñar cómo se organiza la información. Después, ese diseño se transforma en tablas, columnas, claves y restricciones dentro de un sistema gestor de bases de datos.
-
-**Meta de aprendizaje:** Ser capaz de observar un sistema real, identificar qué información necesita almacenar, diseñar sus entidades y relaciones y convertir ese diseño en una estructura relacional correctamente definida.
+- PostgreSQL — [Identity Columns](https://www.postgresql.org/docs/current/ddl-identity-columns.html)
+- PostgreSQL — [Constraints (Primary Keys, Foreign Keys, Unique)](https://www.postgresql.org/docs/current/ddl-constraints.html)
+- Oracle Database — [SQL Language Reference — Identity Columns](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/)
+- Oracle Database — [Database Concepts — Data Integrity](https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/)
+- IBM — [Entity Relationship Diagram](https://www.ibm.com/think/topics/entity-relationship-diagram)

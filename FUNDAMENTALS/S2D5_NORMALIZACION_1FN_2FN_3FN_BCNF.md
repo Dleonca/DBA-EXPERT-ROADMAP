@@ -1,29 +1,20 @@
- 
-# Normalización de bases de datos (1FN, 2FN, 3FN y BCNF)
+# Normalización de bases de datos: 1FN, 2FN, 3FN y BCNF
 
-## 1. Objetivos de aprendizaje
-- Comprender qué es la normalización de bases de datos.
-- Identificar los problemas que aparecen cuando una tabla está mal diseñada.
-- Comprender las dependencias funcionales.
-- Identificar claves candidatas y atributos clave.
-- Aplicar la Primera Forma Normal (1FN).
-- Aplicar la Segunda Forma Normal (2FN).
-- Aplicar la Tercera Forma Normal (3FN).
-- Comprender la Forma Normal de Boyce-Codd (BCNF).
-- Diferenciar las formas normales.
-- Descomponer tablas correctamente.
-- Identificar cuándo una tabla necesita normalización.
-- Comprender la relación entre normalización, integridad y rendimiento.
+## 1. Introducción
+
+La normalización es la disciplina del diseño relacional que organiza los atributos de un esquema en tablas de manera que cada dato se almacene en un único lugar lógico, determinado por las **dependencias funcionales** que existen entre los atributos. No es una técnica exclusiva de un motor de base de datos: es teoría relacional, formulada por Edgar F. Codd y extendida posteriormente por Codd, Boyce y otros autores, y se aplica igual en PostgreSQL, Oracle Database o cualquier otro sistema relacional.
+
+Un DBA necesita dominar la normalización por dos razones complementarias. Primero, porque un esquema mal normalizado produce **anomalías**: dificultades para insertar, actualizar o eliminar información sin provocar inconsistencias. Segundo, porque la decisión de **hasta qué punto** normalizar —y cuándo desnormalizar deliberadamente— es una decisión de diseño con consecuencias directas en el rendimiento, la complejidad de las consultas y la facilidad de mantenimiento. Este documento cubre las cuatro formas normales más utilizadas en el diseño práctico (1FN, 2FN, 3FN y BCNF), los conceptos de dependencia funcional que las sustentan, y las implicaciones de implementarlas en PostgreSQL y Oracle Database.
+
+**Importante sobre el alcance:** las formas normales son un concepto de **diseño lógico**. Ningún motor de base de datos "aplica" automáticamente la normalización ni verifica si un esquema cumple una forma normal determinada; esa verificación es responsabilidad del diseñador. Lo que sí es específico de cada motor es la forma en que se implementan las estructuras resultantes (tipos de clave, restricciones, índices), y eso se señala explícitamente donde corresponda.
 
 ---
 
-# 2. ¿Qué es la normalización?
+## 2. Fundamentos y conceptos
 
-La normalización es un proceso de organización de los datos en tablas relacionadas, siguiendo determinadas reglas conocidas como formas normales.
+### 2.1. El problema que resuelve la normalización
 
-Su objetivo principal es evitar problemas derivados de almacenar información repetida o dependencias incorrectas entre los atributos de una tabla.
-
-Imagina que una empresa tiene una tabla como esta:
+Considérese una tabla que mezcla información de pedidos, clientes y productos en una sola estructura:
 
 | pedido_id | cliente | telefono_cliente | producto | precio |
 |---|---|---|---|---|
@@ -32,315 +23,132 @@ Imagina que una empresa tiene una tabla como esta:
 | 3 | Ana | 3002222222 | Monitor | 650000 |
 | 4 | Carlos | 3001111111 | Monitor | 650000 |
 
-Observa algunos problemas:
+Esta estructura mezcla hechos sobre tres entidades distintas (cliente, producto, pedido) en una sola tabla. El teléfono de Carlos se repite en cada fila donde aparece, y el precio del monitor se repite cada vez que se vende. Esa redundancia no es solo un desperdicio de espacio: es una fuente de inconsistencia, porque la misma información puede divergir entre filas si se actualiza en unas y no en otras.
 
-- La información de Carlos aparece repetida.
-- El teléfono de Carlos está almacenado varias veces.
-- El precio del monitor está repetido.
-- Si cambia el teléfono de Carlos, debemos modificar varias filas.
-- Si eliminamos el último pedido de un cliente, podríamos perder también su información.
+### 2.2. Dependencia funcional
 
-La normalización permite reorganizar esta información para que cada dato se almacene en el lugar adecuado.
+Una **dependencia funcional** es la relación fundamental sobre la que se construyen todas las formas normales. Se dice que un atributo (o conjunto de atributos) **A determina funcionalmente** a otro atributo **B**, escrito:
 
-## 2.1. ¿Por qué es importante para un DBA?
+```
+A → B
+```
 
-Una base de datos normalizada ayuda a:
+cuando, para cada valor posible de A, existe un único valor correspondiente de B. Dicho de otra forma: si dos filas tienen el mismo valor de A, necesariamente deben tener el mismo valor de B.
 
-1. Reducir la duplicidad innecesaria.
-2. Evitar inconsistencias.
-3. Facilitar las actualizaciones.
-4. Mantener la integridad de la información.
-5. Simplificar el mantenimiento de las tablas.
-6. Mejorar la claridad del modelo de datos.
-7. Evitar anomalías al insertar, actualizar o eliminar registros.
+```
+producto_id → nombre_producto, precio
+```
 
-**Importante:** normalizar no significa eliminar toda repetición de datos a cualquier costo. Significa organizar los datos de acuerdo con sus dependencias y reglas de negocio.
+Esto significa que conocer el identificador de un producto determina de manera única su nombre y su precio.
+
+Un punto que se pasa por alto con frecuencia: **las dependencias funcionales son reglas de negocio, no patrones observados en los datos actuales.** Que en una tabla de prueba todos los empleados de un mismo departamento tengan el mismo supervisor no demuestra que `departamento_id → supervisor_id`; esa dependencia solo existe si la regla de negocio la garantiza. El diseñador debe derivar las dependencias funcionales de las reglas del dominio, no de una muestra de datos.
+
+### 2.3. Claves candidatas, atributos primos y superclaves
+
+- **Superclave:** cualquier conjunto de atributos que determina funcionalmente a todos los demás atributos de la tabla (es decir, identifica de forma única cada fila, aunque pueda contener atributos redundantes para ese fin).
+- **Clave candidata:** una superclave **mínima**: ningún subconjunto propio de ella es también una superclave. Una tabla puede tener varias claves candidatas.
+- **Clave primaria:** la clave candidata elegida para identificar las filas en la implementación física.
+- **Atributo primo:** atributo que forma parte de al menos una clave candidata.
+- **Atributo no primo:** atributo que no forma parte de ninguna clave candidata.
+
+Estos conceptos son indispensables porque las definiciones formales de 2FN, 3FN y BCNF se expresan en términos de qué atributos son primos y qué conjuntos de atributos son superclaves, no en términos de "la clave primaria" únicamente.
+
+### 2.4. Dependencia funcional completa y dependencia parcial
+
+Cuando una clave es compuesta (formada por más de un atributo), es necesario distinguir cómo depende cada atributo no primo de esa clave:
+
+- **Dependencia funcional completa:** un atributo depende de **toda** la clave compuesta, no de un subconjunto de ella.
+
+  ```
+  (estudiante_id, curso_id) → nota
+  ```
+
+  La nota no tiene sentido sin conocer tanto al estudiante como al curso.
+
+- **Dependencia parcial:** un atributo no primo depende de **una parte** de una clave compuesta, no de la clave completa.
+
+  ```
+  (estudiante_id, curso_id) → nombre_estudiante
+  ```
+
+  pero en realidad:
+
+  ```
+  estudiante_id → nombre_estudiante
+  ```
+
+  El nombre del estudiante depende únicamente de `estudiante_id`; arrastrarlo dentro de una tabla cuya clave es `(estudiante_id, curso_id)` introduce redundancia: el nombre se repetirá en cada curso en que el estudiante esté inscrito.
+
+### 2.5. Dependencia transitiva
+
+Ocurre cuando un atributo no primo depende de **otro atributo no primo**, el cual a su vez depende de la clave:
+
+```
+empleado_id → departamento_id
+departamento_id → nombre_departamento
+```
+
+Por transitividad:
+
+```
+empleado_id → nombre_departamento
+```
+
+El nombre del departamento depende del empleado solo *indirectamente*, a través de `departamento_id`. Esta cadena de dependencia es exactamente lo que busca eliminar la Tercera Forma Normal dentro de una misma tabla.
 
 ---
 
-# 3. Problemas de una base de datos no normalizada: anomalías
+## 3. Arquitectura y componentes
 
-Cuando una tabla está mal diseñada, pueden aparecer tres problemas principales.
+Las formas normales no son reglas aisladas: forman una **jerarquía anidada**, en la que cada forma normal superior exige cumplir todas las anteriores y añade una condición adicional más estricta.
 
-Se conocen como anomalías de inserción, actualización y eliminación.
-
-## 3.1. Anomalía de inserción
-
-Ocurre cuando no podemos insertar un dato sin tener que introducir otro dato que todavía no existe o que no debería ser obligatorio.
-
-Ejemplo:
-
-Tenemos esta tabla:
-
-| estudiante_id | estudiante | curso_id | curso |
-|---|---|---|---|
-| 1 | Carlos | 10 | SQL |
-| 2 | Ana | 20 | Java |
-
-La empresa quiere registrar un curso nuevo llamado PostgreSQL, pero todavía ningún estudiante se ha inscrito.
-
-Si la tabla exige registrar un estudiante para guardar el curso, tenemos un problema de diseño.
-
-No deberíamos necesitar un estudiante para registrar un curso.
-
-**Solución:** separar estudiantes, cursos e inscripciones en tablas diferentes.
-
-## 3.2. Anomalía de actualización
-
-Ocurre cuando un mismo dato aparece repetido en varias filas y debemos modificarlo en todos los lugares.
-
-Ejemplo:
-
-| estudiante_id | estudiante | curso | profesor |
-|---|---|---|---|
-| 1 | Carlos | SQL | Pedro |
-| 2 | Ana | SQL | Pedro |
-| 3 | Luis | SQL | Pedro |
-
-Si Pedro cambia de nombre o se modifica la información asociada al profesor, debemos actualizar varias filas.
-
-Si modificamos dos filas y olvidamos una, la base de datos queda inconsistente.
-
-**Solución:** almacenar la información del profesor en una tabla independiente y relacionarla con los cursos.
-
-## 3.3. Anomalía de eliminación
-
-Ocurre cuando al eliminar un registro también perdemos información que necesitamos conservar.
-
-Ejemplo:
-
-| estudiante_id | estudiante | curso |
+| Forma normal | Exige cumplir | Condición adicional |
 |---|---|---|
-| 1 | Carlos | SQL |
-| 2 | Ana | Java |
+| 1FN | — | Valores atómicos, sin grupos repetidos, filas identificables de forma única. |
+| 2FN | 1FN | Ningún atributo no primo depende parcialmente de una clave candidata. |
+| 3FN | 2FN | Ningún atributo no primo depende transitivamente de una clave candidata (a través de otro atributo no primo). |
+| BCNF | 3FN | Todo determinante de una dependencia funcional no trivial es una superclave (condición más estricta que 3FN, sin la excepción para atributos primos). |
 
-Si Ana es la única estudiante inscrita en Java y eliminamos su inscripción, también podríamos perder la única información que tenemos sobre el curso Java.
+Por construcción: toda tabla en BCNF está en 3FN; toda tabla en 3FN está en 2FN; toda tabla en 2FN está en 1FN. La relación inversa no se cumple: una tabla puede estar en 3FN sin estar en BCNF.
 
-**Solución:** separar los datos de estudiantes, cursos e inscripciones.
+**Componentes del análisis de normalización de un esquema:**
+
+1. **Identificación de atributos y su dominio** — qué datos existen y qué valores válidos puede tomar cada uno.
+2. **Derivación de las dependencias funcionales** a partir de las reglas de negocio.
+3. **Determinación de las claves candidatas** a partir de esas dependencias.
+4. **Clasificación de atributos** en primos y no primos.
+5. **Evaluación de cada forma normal**, en orden, verificando si se cumple la condición adicional correspondiente.
+6. **Descomposición** de la tabla cuando no se cumple una forma normal, preservando dos propiedades: unión sin pérdida y conservación de dependencias (ver sección 5).
+
+Este flujo es el mismo independientemente del motor de destino; lo que cambia entre PostgreSQL y Oracle Database es exclusivamente la sintaxis para materializar el resultado (tipos de columna, sintaxis de claves generadas, restricciones disponibles), no el razonamiento de normalización en sí.
 
 ---
 
-# 4. Conceptos necesarios antes de normalizar
+## 4. Funcionamiento interno
 
-Para entender las formas normales, primero debemos comprender algunos conceptos.
+### 4.1. Primera Forma Normal (1FN)
 
-## 4.1. Atributo
+Una tabla está en 1FN cuando:
 
-Es una característica o propiedad de una entidad.
+- Cada celda contiene **un único valor atómico**, de acuerdo con el dominio de la columna (no una lista ni una estructura interna).
+- No existen **grupos repetidos** de columnas (como `telefono1`, `telefono2`, `telefono3`).
+- Cada fila es identificable de forma única.
 
-Ejemplo: una tabla de empleados puede tener:
-
-- id
-- nombre
-- apellido
-- salario
-- fecha_contratacion
-
-Cada columna es un atributo.
-
-## 4.2. Tupla o registro
-
-Es cada fila de una tabla.
-
-Ejemplo:
-
-| id | nombre | salario |
-|---|---|---|
-| 1 | Carlos | 3000000 |
-
-La fila representa un registro o tupla.
-
-## 4.3. Clave candidata
-
-Es un atributo o conjunto mínimo de atributos que permite identificar de forma única cada registro.
-
-Una tabla puede tener varias claves candidatas.
-
-## 4.4. Atributo primo y no primo
-
-Estos conceptos son importantes para comprender 2FN, 3FN y BCNF.
-
-**Atributo primo:** es un atributo que forma parte de al menos una clave candidata.
-
-**Atributo no primo:** es un atributo que no forma parte de ninguna clave candidata.
-
-Ejemplo:
-
-Supongamos una tabla con:
-
-- estudiante_id
-- curso_id
-- nombre_estudiante
-- nota
-
-Si la clave candidata es `(estudiante_id, curso_id)`:
-
-- `estudiante_id` es primo.
-- `curso_id` es primo.
-- `nombre_estudiante` es no primo.
-- `nota` es no primo.
-
-## 4.5. Dependencia funcional (Functional Dependency)
-
-Es una relación entre atributos donde el valor de un atributo o conjunto de atributos determina el valor de otro atributo.
-
-Se representa así:
-
-\[
-A \rightarrow B
-\]
-
-Se lee:
-
-"A determina funcionalmente a B".
-
-Esto significa que, para cada valor de A, existe un único valor correspondiente de B.
-
-Ejemplo:
-
-| estudiante_id | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | Ana |
-| 3 | Luis |
-
-Si cada estudiante tiene un identificador único:
-
-\[
-estudiante\_id \rightarrow nombre
-\]
-
-Significa que conociendo el identificador podemos determinar el nombre del estudiante.
-
-Otro ejemplo:
-
-\[
-producto\_id \rightarrow nombre\_producto, precio
-\]
-
-El identificador del producto determina su nombre y precio.
-
-**Importante:** las dependencias funcionales se establecen a partir de las reglas del negocio, no solamente observando los datos actuales.
-
-Que dos valores sean iguales en los registros de hoy no demuestra que uno determine al otro.
-
-## 4.6. Dependencia funcional completa
-
-Ocurre cuando un atributo depende de toda una clave compuesta y no solamente de una parte de ella.
-
-Ejemplo:
-
-\[
-(estudiante\_id, curso\_id) \rightarrow nota
-\]
-
-La nota depende del estudiante y del curso en conjunto.
-
-No depende solamente del estudiante ni solamente del curso.
-
-## 4.7. Dependencia parcial
-
-Ocurre cuando un atributo depende solamente de una parte de una clave compuesta.
-
-Ejemplo:
-
-\[
-(estudiante\_id, curso\_id) \rightarrow nombre\_estudiante
-\]
-
-Pero en realidad:
-
-\[
-estudiante\_id \rightarrow nombre\_estudiante
-\]
-
-El nombre del estudiante depende solamente de `estudiante_id`, no de toda la clave compuesta.
-
-Esta situación es uno de los problemas que busca resolver la Segunda Forma Normal.
-
-## 4.8. Dependencia transitiva
-
-Ocurre cuando un atributo no clave depende de otro atributo no clave, que a su vez depende de la clave.
-
-Ejemplo:
-
-\[
-empleado\_id \rightarrow departamento\_id
-\]
-
-\[
-departamento\_id \rightarrow nombre\_departamento
-\]
-
-Por lo tanto:
-
-\[
-empleado\_id \rightarrow nombre\_departamento
-\]
-
-El nombre del departamento depende indirectamente del empleado a través del identificador del departamento.
-
-Esta situación es importante para comprender la Tercera Forma Normal.
-
----
-
-# 5. Primera Forma Normal (1FN)
-
-## 5.1. ¿Qué es la Primera Forma Normal?
-
-Una tabla está en Primera Forma Normal (1FN) cuando:
-
-- Cada celda contiene un único valor de acuerdo con el dominio de la columna.
-- No existen grupos repetidos de columnas.
-- Cada fila puede identificarse de manera única.
-- Los atributos se almacenan de forma estructurada y consistente.
-
-En términos sencillos:
-
-**Cada columna debe contener un valor individual por cada fila, no una lista de valores mezclados en una sola celda.**
-
-## 5.2. Ejemplo de una tabla que no cumple 1FN
+**Ejemplo de violación — valores multivaluados en una celda:**
 
 | cliente_id | nombre | telefonos |
 |---|---|---|
 | 1 | Carlos | 3001111111, 3012222222 |
 | 2 | Ana | 3003333333 |
 
-El problema está en la columna `telefonos`.
+Esto impide filtrar por un teléfono específico, actualizar uno sin afectar a los demás, o relacionar cada teléfono individualmente con otras entidades.
 
-Carlos tiene dos teléfonos almacenados dentro de una misma celda.
-
-Esto dificulta:
-
-- Buscar un teléfono específico.
-- Actualizar uno de los teléfonos.
-- Eliminar un teléfono.
-- Relacionar cada teléfono con su cliente.
-
-## 5.3. Cómo convertirla a 1FN
-
-Podemos separar los teléfonos en registros individuales.
-
-| cliente_id | nombre | telefono |
-|---|---|---|
-| 1 | Carlos | 3001111111 |
-| 1 | Carlos | 3012222222 |
-| 2 | Ana | 3003333333 |
-
-Ahora cada celda contiene un único teléfono.
-
-Sin embargo, seguimos repitiendo el nombre de Carlos.
-
-Para mejorar el diseño, podemos separar la información en dos tablas.
-
-**Tabla clientes**
+**Corrección — descomposición en dos tablas:**
 
 | cliente_id | nombre |
 |---|---|
 | 1 | Carlos |
 | 2 | Ana |
-
-**Tabla telefonos_cliente**
 
 | telefono_id | cliente_id | telefono |
 |---|---|---|
@@ -348,50 +156,14 @@ Para mejorar el diseño, podemos separar la información en dos tablas.
 | 2 | 1 | 3012222222 |
 | 3 | 2 | 3003333333 |
 
-SQL:
-
-```sql
-CREATE TABLE clientes (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE telefonos_cliente (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    cliente_id BIGINT NOT NULL,
-    telefono VARCHAR(20) NOT NULL,
-
-    CONSTRAINT fk_telefonos_cliente
-        FOREIGN KEY (cliente_id)
-        REFERENCES clientes(id)
-);
-```
-
-## 5.4. Ejemplo de grupos repetidos
-
-Una tabla como esta tampoco tiene un diseño adecuado:
+**Ejemplo de violación — grupos repetidos:**
 
 | pedido_id | producto_1 | producto_2 | producto_3 |
 |---|---|---|---|
 | 1 | Teclado | Mouse | Monitor |
 | 2 | Mouse | NULL | NULL |
 
-El problema es que los productos se almacenan en columnas repetidas.
-
-¿Qué sucede si un pedido contiene diez productos?
-
-Tendríamos que agregar más columnas.
-
-Una mejor solución es:
-
-**Tabla pedidos**
-
-| pedido_id |
-|---|
-| 1 |
-| 2 |
-
-**Tabla detalle_pedido**
+Esta estructura impone un límite artificial en la cantidad de productos por pedido y obliga a modificar el esquema (agregar columnas) si ese límite crece. La corrección es una tabla de detalle con una fila por combinación pedido-producto:
 
 | pedido_id | producto |
 |---|---|
@@ -400,40 +172,13 @@ Una mejor solución es:
 | 1 | Monitor |
 | 2 | Mouse |
 
-Ahora podemos registrar tantos productos como sea necesario sin agregar nuevas columnas.
+**Nota de implementación — PostgreSQL vs. Oracle:** ambos motores permiten, técnicamente, almacenar listas serializadas dentro de una columna (por ejemplo JSON/JSONB en PostgreSQL, o JSON/CLOB en Oracle), lo cual puede ser una decisión de diseño válida para datos semiestructurados que no participan en el modelo relacional del dominio. Pero eso es distinto de violar 1FN: cuando el valor multivaluado representa atributos del dominio que requieren consultarse, filtrarse o relacionarse individualmente (como teléfonos de un cliente), la solución correcta es una tabla relacionada, no una columna semiestructurada.
 
-## 5.5. Cómo reconocer una tabla que no cumple 1FN
+### 4.2. Segunda Forma Normal (2FN)
 
-Busca:
+Una tabla está en 2FN cuando cumple 1FN y, además, **ningún atributo no primo depende parcialmente de una clave candidata**. Si la clave primaria de una tabla no es compuesta (es un solo atributo), la tabla ya cumple 2FN automáticamente siempre que cumpla 1FN.
 
-- Listas separadas por comas en una misma celda.
-- Columnas como teléfono1, teléfono2, teléfono3.
-- Producto1, producto2, producto3.
-- Varios valores mezclados en una columna.
-- Grupos repetitivos de atributos.
-
-**Regla para recordar:** una fila representa un registro y cada celda contiene un valor individual de su dominio.
-
----
-
-# 6. Segunda Forma Normal (2FN)
-
-## 6.1. ¿Qué es la Segunda Forma Normal?
-
-Una tabla está en Segunda Forma Normal (2FN) cuando:
-
-1. Cumple con la Primera Forma Normal.
-2. Todos los atributos no primos dependen completamente de cada clave candidata, no solamente de una parte de una clave compuesta.
-
-En términos sencillos:
-
-**Si una tabla tiene una clave compuesta, los atributos que no forman parte de las claves deben depender de toda la clave, no de una parte.**
-
-Una tabla con una clave candidata de una sola columna y que cumple 1FN ya cumple 2FN.
-
-## 6.2. Ejemplo de una tabla que no cumple 2FN
-
-Imagina una tabla de inscripciones:
+**Ejemplo de violación:**
 
 | estudiante_id | curso_id | nombre_estudiante | nombre_curso | nota |
 |---|---|---|---|---|
@@ -442,145 +187,52 @@ Imagina una tabla de inscripciones:
 | 2 | 10 | Ana | SQL | 5.0 |
 | 2 | 20 | Ana | Java | 4.8 |
 
-La clave primaria es compuesta:
+La clave candidata es `(estudiante_id, curso_id)`. Las dependencias funcionales presentes son:
 
-\[
-(estudiante\_id, curso\_id)
-\]
+```
+(estudiante_id, curso_id) → nota                  -- dependencia completa
+estudiante_id → nombre_estudiante                  -- dependencia parcial
+curso_id → nombre_curso                             -- dependencia parcial
+```
 
-Dependencias funcionales:
+`nombre_estudiante` y `nombre_curso` dependen únicamente de una parte de la clave compuesta, lo que viola 2FN. El efecto práctico es que el nombre del estudiante se repite una vez por cada curso en el que está inscrito, y lo mismo ocurre con el nombre del curso.
 
-\[
-(estudiante\_id, curso\_id) \rightarrow nota
-\]
-
-Pero también tenemos:
-
-\[
-estudiante\_id \rightarrow nombre\_estudiante
-\]
-
-\[
-curso\_id \rightarrow nombre\_curso
-\]
-
-Observa el problema:
-
-- El nombre del estudiante depende solamente de `estudiante_id`.
-- El nombre del curso depende solamente de `curso_id`.
-- La nota depende de la combinación de estudiante y curso.
-
-Por lo tanto, existen dependencias parciales.
-
-La tabla no cumple 2FN.
-
-## 6.3. Cómo convertirla a 2FN
-
-Debemos separar los datos según sus dependencias.
-
-**Tabla estudiantes**
-
-| estudiante_id | nombre_estudiante |
-|---|---|
-| 1 | Carlos |
-| 2 | Ana |
-
-**Tabla cursos**
-
-| curso_id | nombre_curso |
-|---|---|
-| 10 | SQL |
-| 20 | Java |
-
-**Tabla inscripciones**
-
-| estudiante_id | curso_id | nota |
-|---|---|---|
-| 1 | 10 | 4.5 |
-| 1 | 20 | 4.0 |
-| 2 | 10 | 5.0 |
-| 2 | 20 | 4.8 |
-
-Ahora:
-
-- El nombre del estudiante depende de la clave de estudiantes.
-- El nombre del curso depende de la clave de cursos.
-- La nota depende de la combinación estudiante-curso.
-
-SQL:
+**Corrección — descomposición según las dependencias:**
 
 ```sql
 CREATE TABLE estudiantes (
-    id BIGINT PRIMARY KEY,
+    id     BIGINT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE cursos (
-    id BIGINT PRIMARY KEY,
+    id     BIGINT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE inscripciones (
     estudiante_id BIGINT NOT NULL,
-    curso_id BIGINT NOT NULL,
-    nota NUMERIC(3,2),
+    curso_id      BIGINT NOT NULL,
+    nota          NUMERIC(3,2) CHECK (nota BETWEEN 0 AND 5),
 
-    CONSTRAINT pk_inscripciones
-        PRIMARY KEY (estudiante_id, curso_id),
-
-    CONSTRAINT fk_inscripciones_estudiantes
-        FOREIGN KEY (estudiante_id)
-        REFERENCES estudiantes(id),
-
-    CONSTRAINT fk_inscripciones_cursos
-        FOREIGN KEY (curso_id)
-        REFERENCES cursos(id),
-
-    CONSTRAINT chk_inscripciones_nota
-        CHECK (nota BETWEEN 0 AND 5)
+    CONSTRAINT pk_inscripciones PRIMARY KEY (estudiante_id, curso_id),
+    CONSTRAINT fk_inscripciones_estudiantes FOREIGN KEY (estudiante_id) REFERENCES estudiantes(id),
+    CONSTRAINT fk_inscripciones_cursos FOREIGN KEY (curso_id) REFERENCES cursos(id)
 );
 ```
 
-## 6.4. ¿Cuándo debes prestar atención a la 2FN?
+Ahora `nombre_estudiante` depende de la clave de `estudiantes`, `nombre_curso` depende de la clave de `cursos`, y `nota` depende de la clave compuesta completa de `inscripciones`. Esta estructura —una tabla intermedia que resuelve una relación N:M entre dos entidades— es el escenario donde las violaciones de 2FN aparecen con más frecuencia.
 
-Especialmente cuando encuentres:
+### 4.3. Tercera Forma Normal (3FN)
 
-- Claves primarias compuestas.
-- Tablas intermedias de relaciones muchos a muchos.
-- Atributos que dependen de una sola columna de la clave compuesta.
-- Información de entidades diferentes mezclada en una misma tabla.
+Una tabla está en 3FN cuando cumple 2FN y, además, para toda dependencia funcional no trivial `X → A`, se cumple al menos una de estas condiciones:
 
-**Regla para recordar:** los atributos no primos deben depender de la clave completa.
-
----
-
-# 7. Tercera Forma Normal (3FN)
-
-## 7.1. ¿Qué es la Tercera Forma Normal?
-
-Una tabla está en Tercera Forma Normal (3FN) cuando:
-
-1. Cumple 2FN.
-2. No tiene dependencias transitivas de atributos no primos respecto de las claves candidatas.
-
-Formalmente, para toda dependencia funcional no trivial:
-
-\[
-X \rightarrow A
-\]
-
-debe cumplirse al menos una de estas condiciones:
-
-- X es una superclave.
+- X es una superclave, o
 - A es un atributo primo.
 
-En términos sencillos:
+En términos operativos: **ningún atributo no primo depende de otro atributo no primo** (dependencia transitiva).
 
-**Los atributos que no son clave no deben depender de otros atributos que tampoco son clave.**
-
-## 7.2. Ejemplo de una tabla que no cumple 3FN
-
-Imagina esta tabla:
+**Ejemplo de violación:**
 
 | empleado_id | nombre_empleado | departamento_id | nombre_departamento |
 |---|---|---|---|
@@ -588,122 +240,43 @@ Imagina esta tabla:
 | 2 | Ana | 20 | Contabilidad |
 | 3 | Luis | 10 | Sistemas |
 
-La clave primaria es:
+La clave primaria es `empleado_id`. Las dependencias son:
 
-`empleado_id`
+```
+empleado_id → nombre_empleado, departamento_id
+departamento_id → nombre_departamento
+```
 
-Dependencias funcionales:
+`nombre_departamento` depende de `departamento_id`, que a su vez depende de `empleado_id`: es una dependencia transitiva. El síntoma visible es la repetición de "Sistemas" en cada fila de un empleado de ese departamento, y el riesgo de que una actualización incompleta deje el nombre del departamento inconsistente entre filas.
 
-\[
-empleado\_id \rightarrow nombre\_empleado
-\]
-
-\[
-empleado\_id \rightarrow departamento\_id
-\]
-
-\[
-departamento\_id \rightarrow nombre\_departamento
-\]
-
-El problema es que:
-
-- `empleado_id` determina el departamento.
-- `departamento_id` determina el nombre del departamento.
-- El nombre del departamento depende transitivamente de `empleado_id`.
-
-Además, el nombre de Sistemas se repite.
-
-La tabla no cumple 3FN.
-
-## 7.3. Cómo convertirla a 3FN
-
-Separamos los departamentos de los empleados.
-
-**Tabla departamentos**
-
-| departamento_id | nombre_departamento |
-|---|---|
-| 10 | Sistemas |
-| 20 | Contabilidad |
-
-**Tabla empleados**
-
-| empleado_id | nombre_empleado | departamento_id |
-|---|---|---|
-| 1 | Carlos | 10 |
-| 2 | Ana | 20 |
-| 3 | Luis | 10 |
-
-SQL:
+**Corrección:**
 
 ```sql
 CREATE TABLE departamentos (
-    id BIGINT PRIMARY KEY,
+    id     BIGINT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL UNIQUE
 );
 
 CREATE TABLE empleados (
-    id BIGINT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    departamento_id BIGINT NOT NULL,
+    id               BIGINT PRIMARY KEY,
+    nombre           VARCHAR(100) NOT NULL,
+    departamento_id  BIGINT NOT NULL,
 
-    CONSTRAINT fk_empleados_departamentos
-        FOREIGN KEY (departamento_id)
-        REFERENCES departamentos(id)
+    CONSTRAINT fk_empleados_departamentos FOREIGN KEY (departamento_id) REFERENCES departamentos(id)
 );
 ```
 
-Ahora:
+`nombre_departamento` ahora depende únicamente de la clave de `departamentos`; `empleados` solo conserva la referencia `departamento_id`, eliminando la dependencia transitiva.
 
-- El nombre del empleado depende de `empleado_id`.
-- El departamento del empleado se identifica mediante `departamento_id`.
-- El nombre del departamento depende de la clave de departamentos.
+Una regla mnemotécnica extendida —"todo atributo no clave debe depender de la clave, de toda la clave, y de nada más que la clave"— resume simultáneamente 2FN (depender de toda la clave) y 3FN (depender de nada más que la clave), aunque no sustituye las definiciones formales.
 
-Ya no tenemos la dependencia transitiva dentro de la tabla empleados.
+### 4.4. Forma Normal de Boyce-Codd (BCNF)
 
-## 7.4. ¿Cómo reconocer una dependencia transitiva?
+BCNF es una forma normal más estricta que 3FN. Una tabla está en BCNF cuando, para toda dependencia funcional no trivial `X → Y`, **X es necesariamente una superclave** (sin la excepción de "o Y es primo" que permite 3FN).
 
-Busca situaciones como:
+El caso en que 3FN permite una dependencia que BCNF prohíbe ocurre cuando existen **claves candidatas superpuestas**: dos o más claves candidatas que comparten atributos entre sí.
 
-- Un empleado tiene un departamento y el departamento tiene un nombre.
-- Un pedido tiene un cliente y el cliente tiene una dirección.
-- Una ciudad pertenece a un departamento geográfico y ese departamento tiene un nombre.
-- Un producto tiene una categoría y la categoría tiene una descripción.
-
-No significa que todas estas relaciones estén mal diseñadas. Significa que debes evaluar dónde debe almacenarse cada atributo según las dependencias funcionales.
-
-**Regla para recordar:** los atributos no clave deben depender de la clave, de toda la clave y de nada más que la clave.
-
-Esta frase es una ayuda para recordar 2FN y 3FN, pero no reemplaza sus definiciones formales.
-
----
-
-# 8. Forma Normal de Boyce-Codd (BCNF)
-
-## 8.1. ¿Qué es BCNF?
-
-BCNF significa Boyce-Codd Normal Form.
-
-Es una forma normal más estricta que la Tercera Forma Normal.
-
-Una tabla está en BCNF cuando, para toda dependencia funcional no trivial:
-
-\[
-X \rightarrow Y
-\]
-
-X debe ser una superclave.
-
-En términos sencillos:
-
-**Todo atributo o conjunto de atributos que determina otros atributos debe ser capaz de identificar de forma única una fila.**
-
-La diferencia principal con 3FN es que BCNF no permite ciertas dependencias cuyo determinante no es una superclave, aunque el atributo determinado sea primo.
-
-## 8.2. Ejemplo de una tabla que cumple 3FN pero no BCNF
-
-Consideremos una tabla de asignaciones:
+**Ejemplo — una tabla en 3FN pero no en BCNF:**
 
 | estudiante | asignatura | profesor |
 |---|---|---|
@@ -711,54 +284,23 @@ Consideremos una tabla de asignaciones:
 | Ana | SQL | Pedro |
 | Luis | Java | María |
 
-Supongamos estas reglas de negocio:
+Reglas de negocio asumidas: un estudiante puede cursar varias asignaturas; cada profesor enseña una sola asignatura; una asignatura puede tener varios profesores; cada estudiante tiene asignado un profesor por cada asignatura que cursa.
 
-1. Cada estudiante puede cursar varias asignaturas.
-2. Cada profesor enseña una sola asignatura.
-3. Una asignatura puede tener varios profesores.
-4. Cada estudiante tiene un profesor asignado para cada asignatura.
+Dependencias funcionales:
 
-Las dependencias funcionales son:
+```
+(estudiante, asignatura) → profesor
+profesor → asignatura
+```
 
-\[
-(estudiante, asignatura) \rightarrow profesor
-\]
+Claves candidatas: `(estudiante, asignatura)` y `(estudiante, profesor)`. Como los tres atributos participan en al menos una clave candidata, los tres son primos. La tabla cumple 3FN porque en `profesor → asignatura`, el atributo determinado (`asignatura`) es primo — eso basta para 3FN. Pero no cumple BCNF, porque el determinante (`profesor`) **no es una superclave**: un mismo profesor puede aparecer en varias filas (enseña a varios estudiantes), por lo que `profesor` por sí solo no identifica una fila única.
 
-\[
-profesor \rightarrow asignatura
-\]
-
-Las claves candidatas son:
-
-- `(estudiante, asignatura)`
-- `(estudiante, profesor)`
-
-Por lo tanto, los tres atributos son primos porque cada uno forma parte de al menos una clave candidata.
-
-La tabla cumple 3FN porque en la dependencia:
-
-\[
-profesor \rightarrow asignatura
-\]
-
-el atributo `asignatura` es primo.
-
-Sin embargo, no cumple BCNF porque `profesor` no es una superclave.
-
-Un profesor puede aparecer en varias filas porque enseña a varios estudiantes.
-
-## 8.3. Cómo convertirla a BCNF
-
-Debemos descomponer la tabla en dos.
-
-**Tabla profesor_asignatura**
+**Corrección — descomposición en dos tablas:**
 
 | profesor | asignatura |
 |---|---|
 | Pedro | SQL |
 | María | Java |
-
-**Tabla estudiante_profesor**
 
 | estudiante | profesor |
 |---|---|
@@ -766,119 +308,52 @@ Debemos descomponer la tabla en dos.
 | Ana | Pedro |
 | Luis | María |
 
-Ahora:
+En la primera tabla, `profesor` es ahora una superclave (determina `asignatura` y es la clave de la tabla). En la segunda, `(estudiante, profesor)` identifica la asignación. Ambas dependencias funcionales del ejemplo original quedan representadas con determinantes que son superclaves en su tabla correspondiente.
 
-- En profesor_asignatura, `profesor` determina la asignatura.
-- En estudiante_profesor, la combinación estudiante-profesor identifica la asignación.
-
-Las dependencias que permanecen en cada tabla tienen determinantes que son superclaves.
-
-La descomposición es sin pérdida y conserva las dependencias funcionales del ejemplo.
-
-**Importante:** este ejemplo depende de las reglas de negocio establecidas. Si un profesor pudiera enseñar varias asignaturas, las dependencias y las claves candidatas serían diferentes.
+**Advertencia práctica sobre BCNF:** a diferencia de la descomposición hacia 3FN, no siempre es posible descomponer una tabla a BCNF conservando **simultáneamente** la propiedad de unión sin pérdida y la conservación de todas las dependencias funcionales originales. Por esta razón, 3FN es en la práctica el estándar de diseño más común en sistemas transaccionales, y BCNF se persigue cuando el caso específico lo permite sin sacrificar la verificabilidad de las dependencias.
 
 ---
 
-# 9. Comparación entre las formas normales
+## 5. Conceptos técnicos importantes
 
-| Forma normal | Regla principal | Problema que busca resolver |
-|---|---|---|
-| 1FN | Valores individuales y sin grupos repetidos. | Datos múltiples en una celda y estructuras repetitivas. |
-| 2FN | Cumple 1FN y no tiene dependencias parciales de atributos no primos. | Atributos que dependen de una parte de una clave compuesta. |
-| 3FN | Cumple 2FN y no tiene dependencias transitivas de atributos no primos. | Atributos no clave que dependen de otros atributos no clave. |
-| BCNF | Todo determinante de una dependencia funcional no trivial es superclave. | Dependencias que todavía pueden generar anomalías aunque se cumpla 3FN. |
+### 5.1. Propiedades de una descomposición correcta
 
-## 9.1. Diferencia esencial entre 3FN y BCNF
+Descomponer una tabla no es simplemente dividir columnas en varias tablas: la descomposición debe preservar dos propiedades.
 
-Esta es una de las diferencias más importantes del tema.
+- **Unión sin pérdida (lossless join):** al reunir las tablas descompuestas mediante `JOIN` sobre los atributos compartidos, debe recuperarse exactamente la relación original, sin generar filas espurias ni perder filas.
+- **Conservación de dependencias (dependency preservation):** cada dependencia funcional del esquema original debe poder verificarse usando únicamente las tablas resultantes, sin necesidad de reconstruir la tabla original mediante `JOIN`.
 
-En 3FN se permite una dependencia funcional no trivial:
+Toda descomposición basada en seguir una dependencia funcional (como se hizo en los ejemplos de 2FN y 3FN) garantiza la unión sin pérdida. La conservación de dependencias, en cambio, no está garantizada automáticamente en todos los casos —es posible, aunque infrecuente en la práctica de diseño, que una descomposición sin pérdida no permita verificar alguna dependencia sin un `JOIN` adicional—, y es la propiedad que ocasionalmente debe sacrificarse al forzar BCNF.
 
-\[
-X \rightarrow A
-\]
+### 5.2. Normalización y modelo ER
 
-si X es superclave **o** A es primo.
+El proceso de normalización está estrechamente relacionado con el **[Modelo Entidad-Relación](S2D1_MODELO_ER.md)**: un modelo ER bien diseñado, donde cada entidad representa un concepto del dominio con sus atributos propios y las relaciones se modelan explícitamente (incluyendo entidades asociativas para relaciones N:M), tiende a producir de forma natural tablas que ya cumplen 3FN. La normalización formal sirve entonces como una herramienta de **verificación**: confirma que el modelo lógico no introdujo redundancias al traducirse a tablas, y detecta violaciones que no son evidentes en el diagrama ER (particularmente dependencias parciales y transitivas entre atributos de una misma entidad).
 
-En BCNF se exige que X sea superclave.
+### 5.3. Desnormalización como decisión consciente
 
-Por eso:
+La desnormalización introduce redundancia **de manera deliberada y controlada** para favorecer un patrón de consulta específico, normalmente en escenarios de lectura intensiva o de agregación (más característicos de cargas **[OLAP](S1D4_OLTP_OLAP.md)** que **OLTP**). Ejemplos típicos: almacenar un total precalculado en una tabla de pedidos, mantener una tabla resumen de ventas, o replicar ciertos atributos para evitar `JOIN` costosos en consultas frecuentes.
 
-- Toda tabla en BCNF también está en 3FN.
-- Una tabla en 3FN no necesariamente está en BCNF.
+Antes de desnormalizar, un DBA debe evaluar:
 
----
+1. Qué consulta específica presenta el problema de rendimiento y cuánto cuesta realmente ejecutarla.
+2. Si existen índices adecuados que resolverían el problema sin tocar el esquema.
+3. Si el SQL de la consulta puede reescribirse de forma más eficiente.
+4. Qué mecanismo mantendrá sincronizados los datos redundantes (triggers, vistas materializadas, procesos ETL) y qué riesgo de divergencia introduce ese mecanismo.
+5. Si el caso de uso es realmente analítico (donde la redundancia controlada es aceptable) o transaccional (donde las anomálías de actualización son más costosas que el `JOIN` evitado).
 
-# 10. ¿Qué significa descomponer una tabla?
+La regla general es diseñar primero según las formas normales, medir el rendimiento con datos y carga representativos, y desnormalizar únicamente de forma selectiva y documentada cuando la medición lo justifique — nunca como punto de partida del diseño.
 
-Descomponer es dividir una tabla en dos o más tablas para organizar mejor sus atributos y dependencias.
+### 5.4. Diferencia práctica entre 3FN y BCNF en el diseño cotidiano
 
-Pero no basta con dividir una tabla. La descomposición debe conservar correctamente la información.
-
-Existen dos propiedades importantes.
-
-## 10.1. Descomposición sin pérdida (Lossless Join)
-
-Significa que, al unir nuevamente las tablas mediante JOIN, podemos recuperar exactamente la información original, sin generar registros adicionales ni perder registros.
-
-Ejemplo:
-
-Tabla original:
-
-| empleado_id | departamento_id | departamento |
-|---|---|---|
-| 1 | 10 | Sistemas |
-| 2 | 20 | Contabilidad |
-
-Después de descomponer:
-
-Empleados:
-
-| empleado_id | departamento_id |
-|---|---|
-| 1 | 10 |
-| 2 | 20 |
-
-Departamentos:
-
-| departamento_id | departamento |
-|---|---|
-| 10 | Sistemas |
-| 20 | Contabilidad |
-
-Podemos recuperar la información:
-
-```sql
-SELECT
-    e.empleado_id,
-    e.departamento_id,
-    d.departamento
-FROM empleados e
-JOIN departamentos d
-    ON e.departamento_id = d.departamento_id;
-```
-
-La unión recupera los registros originales.
-
-Una buena descomposición debe evitar las uniones con pérdida de información.
-
-## 10.2. Conservación de dependencias (Dependency Preservation)
-
-Significa que las dependencias funcionales originales pueden comprobarse utilizando las tablas resultantes, sin necesidad de unirlas todas.
-
-Es una propiedad importante porque permite mantener las reglas de integridad de manera sencilla.
-
-**Importante:** una descomposición puede ser sin pérdida y, aun así, no conservar todas las dependencias funcionales. En el diseño relacional se busca, cuando sea posible, conseguir ambas propiedades.
+En el diseño de la mayoría de los sistemas transaccionales, las violaciones de BCNF que no son también violaciones de 3FN son relativamente raras: requieren claves candidatas superpuestas, una situación que aparece con más frecuencia en modelos con reglas de negocio inusuales (como el ejemplo de profesor/asignatura/estudiante) que en el modelado típico de entidades de negocio. Por eso, en la práctica profesional, 3FN suele ser el objetivo de diseño por defecto, y la verificación de BCNF se reserva para los casos en que el análisis de dependencias funcionales revela claves candidatas que se superponen.
 
 ---
 
-# 11. Ejemplo completo: normalizar una base de datos de una tienda
+## 6. Ejemplos ilustrativos
 
-Vamos a trabajar con un caso más cercano a un sistema empresarial.
+El siguiente caso integra las cuatro formas normales sobre un esquema más cercano a un sistema real. Estos ejemplos son **ilustrativos**: muestran cómo razonar sobre un diseño y cómo se vería la estructura resultante; no son pasos de un ejercicio a reproducir.
 
-## 11.1. Tabla inicial
-
-Imagina que tenemos esta tabla:
+### 6.1. Esquema inicial (sin normalizar)
 
 | pedido_id | fecha | cliente_id | cliente | producto_id | producto | cantidad | precio |
 |---|---|---|---|---|---|---|---|
@@ -887,120 +362,53 @@ Imagina que tenemos esta tabla:
 | 2 | 2026-01-11 | 11 | Ana | 102 | Monitor | 1 | 650000 |
 | 3 | 2026-01-12 | 10 | Carlos | 102 | Monitor | 2 | 650000 |
 
-La clave candidata de cada fila podría ser:
+Clave candidata: `(pedido_id, producto_id)`. Dependencias funcionales identificadas:
 
-\[
-(pedido\_id, producto\_id)
-\]
+```
+pedido_id → fecha, cliente_id
+cliente_id → cliente
+producto_id → producto, precio
+(pedido_id, producto_id) → cantidad
+```
 
-Dependencias funcionales:
+Hay dependencias parciales (`fecha` y `cliente_id` dependen solo de `pedido_id`; `producto` y `precio` dependen solo de `producto_id`) y una dependencia transitiva (`cliente` depende de `cliente_id`, que depende de `pedido_id`).
 
-\[
-pedido\_id \rightarrow fecha, cliente\_id
-\]
-
-\[
-cliente\_id \rightarrow cliente
-\]
-
-\[
-producto\_id \rightarrow producto, precio
-\]
-
-\[
-(pedido\_id, producto\_id) \rightarrow cantidad
-\]
-
-Problemas:
-
-- La fecha depende solamente de `pedido_id`.
-- El cliente depende de `cliente_id`.
-- El nombre y precio del producto dependen de `producto_id`.
-- La cantidad depende de la combinación del pedido y producto.
-
-Tenemos dependencias parciales y transitivas.
-
-## 11.2. Diseño normalizado
-
-Podemos dividir la información en cuatro tablas.
-
-**Tabla clientes**
-
-| id | nombre |
-|---|---|
-| 10 | Carlos |
-| 11 | Ana |
-
-**Tabla productos**
-
-| id | nombre | precio |
-|---|---|---|
-| 100 | Teclado | 80000 |
-| 101 | Mouse | 45000 |
-| 102 | Monitor | 650000 |
-
-**Tabla pedidos**
-
-| id | fecha | cliente_id |
-|---|---|---|
-| 1 | 2026-01-10 | 10 |
-| 2 | 2026-01-11 | 11 |
-| 3 | 2026-01-12 | 10 |
-
-**Tabla detalle_pedido**
-
-| pedido_id | producto_id | cantidad |
-|---|---|---|
-| 1 | 100 | 2 |
-| 1 | 101 | 1 |
-| 2 | 102 | 1 |
-| 3 | 102 | 2 |
-
-## 11.3. Implementación en PostgreSQL
+### 6.2. Esquema normalizado (3FN)
 
 ```sql
 CREATE TABLE clientes (
-    id BIGINT PRIMARY KEY,
+    id     BIGINT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE productos (
-    id BIGINT PRIMARY KEY,
+    id     BIGINT PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL,
     precio NUMERIC(12,2) NOT NULL CHECK (precio > 0)
 );
 
 CREATE TABLE pedidos (
-    id BIGINT PRIMARY KEY,
-    fecha DATE NOT NULL,
-    cliente_id BIGINT NOT NULL,
-
-    CONSTRAINT fk_pedidos_clientes
-        FOREIGN KEY (cliente_id)
-        REFERENCES clientes(id)
+    id          BIGINT PRIMARY KEY,
+    fecha       DATE NOT NULL,
+    cliente_id  BIGINT NOT NULL,
+    CONSTRAINT fk_pedidos_clientes FOREIGN KEY (cliente_id) REFERENCES clientes(id)
 );
 
 CREATE TABLE detalle_pedido (
-    pedido_id BIGINT NOT NULL,
+    pedido_id   BIGINT NOT NULL,
     producto_id BIGINT NOT NULL,
-    cantidad INTEGER NOT NULL CHECK (cantidad > 0),
-
-    CONSTRAINT pk_detalle_pedido
-        PRIMARY KEY (pedido_id, producto_id),
-
-    CONSTRAINT fk_detalle_pedido_pedidos
-        FOREIGN KEY (pedido_id)
-        REFERENCES pedidos(id),
-
-    CONSTRAINT fk_detalle_pedido_productos
-        FOREIGN KEY (producto_id)
-        REFERENCES productos(id)
+    cantidad    INTEGER NOT NULL CHECK (cantidad > 0),
+    CONSTRAINT pk_detalle_pedido PRIMARY KEY (pedido_id, producto_id),
+    CONSTRAINT fk_detalle_pedido_pedidos FOREIGN KEY (pedido_id) REFERENCES pedidos(id),
+    CONSTRAINT fk_detalle_pedido_productos FOREIGN KEY (producto_id) REFERENCES productos(id)
 );
 ```
 
-## 11.4. Consultar la información normalizada
+Esta sintaxis `CREATE TABLE` con restricciones `PRIMARY KEY`, `FOREIGN KEY` y `CHECK` es prácticamente idéntica entre **PostgreSQL** y **Oracle Database** (ambos implementan el estándar SQL para DDL básico); las diferencias de sintaxis entre motores aparecen en aspectos ya cubiertos en **[S2D4 — Claves y restricciones](S2D4_CLAVES_RESTRICCIONES.md)**, como la generación de identificadores (`GENERATED ALWAYS AS IDENTITY`) o los estados de restricción propios de Oracle (`ENABLE`/`DISABLE`/`VALIDATE`/`NOVALIDATE`), no en la lógica de normalización.
 
-Aunque la información está distribuida en varias tablas, podemos recuperarla mediante JOIN.
+### 6.3. Consulta sobre el esquema normalizado
+
+La normalización no impide recuperar la información combinada; solo requiere expresar explícitamente las relaciones mediante `JOIN`:
 
 ```sql
 SELECT
@@ -1012,95 +420,20 @@ SELECT
     pr.precio,
     dp.cantidad * pr.precio AS subtotal
 FROM pedidos p
-INNER JOIN clientes c
-    ON p.cliente_id = c.id
-INNER JOIN detalle_pedido dp
-    ON p.id = dp.pedido_id
-INNER JOIN productos pr
-    ON dp.producto_id = pr.id
+JOIN clientes c    ON p.cliente_id = c.id
+JOIN detalle_pedido dp ON p.id = dp.pedido_id
+JOIN productos pr  ON dp.producto_id = pr.id
 ORDER BY p.id;
 ```
 
-Esto demuestra que normalizar no significa perder la capacidad de consultar información relacionada.
+### 6.4. Verificación de la estructura resultante
 
----
+Tanto PostgreSQL como Oracle exponen catálogos para auditar las restricciones y columnas de un esquema ya normalizado, útiles para confirmar que las claves y relaciones quedaron implementadas como se diseñaron.
 
-# 12. ¿Normalizar siempre mejora el rendimiento?
-
-No necesariamente.
-
-La normalización mejora la estructura y consistencia de los datos, pero puede aumentar la cantidad de JOIN necesarios para recuperar información.
-
-Por eso, el diseño de una base de datos debe considerar tanto la integridad como el rendimiento.
-
-## Ventajas de normalizar
-
-- Reduce la duplicidad de datos.
-- Evita anomalías.
-- Facilita el mantenimiento.
-- Mejora la consistencia.
-- Simplifica las actualizaciones.
-- Define mejor las responsabilidades de cada tabla.
-
-## Posibles desventajas
-
-- Puede requerir más JOIN.
-- Puede aumentar la complejidad de algunas consultas.
-- Algunas consultas analíticas pueden requerir más operaciones.
-- Un diseño excesivamente fragmentado puede dificultar determinadas lecturas.
-
-## ¿Qué es la desnormalización?
-
-La desnormalización consiste en introducir cierta redundancia de manera controlada para mejorar determinados patrones de consulta.
-
-Ejemplos:
-
-- Guardar un total calculado en una tabla de pedidos.
-- Mantener una tabla resumen de ventas.
-- Copiar ciertos datos para evitar JOIN frecuentes.
-
-Pero debe hacerse de manera consciente.
-
-Antes de desnormalizar, un DBA debe evaluar:
-
-1. Qué consulta está causando el problema.
-2. Cuánto cuesta ejecutar esa consulta.
-3. Si existen índices adecuados.
-4. Si se puede mejorar el SQL.
-5. Qué riesgos de inconsistencia introduce la redundancia.
-6. Cómo se mantendrán sincronizados los datos duplicados.
-
-**Regla:** primero diseña correctamente y mide el rendimiento; después evalúa si necesitas desnormalizar.
-
----
-
-# 13. Herramientas para analizar la normalización
-
-Como estás trabajando con PostgreSQL y DBeaver, puedes utilizar estas herramientas para revisar tu diseño.
-
-## 13.1. DBeaver
-
-Puedes utilizar el diagrama ER para:
-
-- Visualizar las tablas.
-- Identificar claves primarias.
-- Identificar claves foráneas.
-- Observar relaciones entre tablas.
-- Detectar columnas que parecen repetir información.
-- Comprender cómo está organizado el modelo.
-
-El diagrama ER ayuda a visualizar el diseño, aunque no determina automáticamente si una tabla cumple 1FN, 2FN, 3FN o BCNF.
-
-## 13.2. PostgreSQL
-
-Puedes consultar las restricciones de una tabla mediante:
+**PostgreSQL** (vía el estándar `information_schema`):
 
 ```sql
-SELECT
-    tc.table_name,
-    tc.constraint_name,
-    tc.constraint_type,
-    kcu.column_name
+SELECT tc.table_name, tc.constraint_name, tc.constraint_type, kcu.column_name
 FROM information_schema.table_constraints tc
 LEFT JOIN information_schema.key_column_usage kcu
     ON tc.constraint_name = kcu.constraint_name
@@ -1109,82 +442,72 @@ WHERE tc.table_schema = 'public'
 ORDER BY tc.table_name, tc.constraint_name;
 ```
 
-También puedes revisar las columnas:
+**Oracle Database** (vía las vistas del diccionario de datos):
 
 ```sql
-SELECT
-    table_name,
-    column_name,
-    data_type,
-    is_nullable
-FROM information_schema.columns
-WHERE table_schema = 'public'
-ORDER BY table_name, ordinal_position;
+SELECT table_name, constraint_name, constraint_type
+FROM user_constraints
+ORDER BY table_name, constraint_name;
+
+SELECT table_name, column_name, data_type, nullable
+FROM user_tab_columns
+ORDER BY table_name, column_id;
 ```
 
-Estas consultas permiten inspeccionar la estructura, pero recuerda que las dependencias funcionales y las formas normales se determinan principalmente a partir de las reglas del negocio y el diseño lógico.
+Estas consultas inspeccionan la estructura física, pero no determinan por sí mismas si un esquema está normalizado: esa evaluación depende de las dependencias funcionales derivadas de las reglas de negocio, no de lo que el catálogo del motor puede inferir de las columnas.
 
 ---
 
-# 14. Errores comunes al estudiar normalización
+## 7. Enfoque profesional DBA
 
-1. **Creer que 1FN significa simplemente tener una clave primaria.**  
-   La 1FN se enfoca en los valores de los atributos y en eliminar grupos repetidos.
+Desde la perspectiva de un DBA, la normalización no es un ejercicio académico aislado sino una herramienta de diagnóstico y diseño que se aplica en varios momentos del ciclo de vida de un sistema:
 
-2. **Pensar que toda tabla con una clave primaria está en 2FN.**  
-   Deben evaluarse las dependencias funcionales y las claves candidatas.
+- **En el diseño inicial**, al traducir el modelo ER a esquema físico, la normalización formal confirma que no se introdujeron dependencias parciales o transitivas al agrupar atributos en tablas, especialmente en relaciones N:M resueltas mediante tablas asociativas (ver **[S2D3 — Cardinalidad y relaciones](S2D3_CARDINALIDAD_RELACIONES.md)**).
+- **En la revisión de esquemas heredados**, identificar violaciones de 2FN o 3FN explica frecuentemente por qué un sistema sufre inconsistencias recurrentes (el clásico "se actualizó en un lugar pero no en otro") y orienta una refactorización dirigida en lugar de parches puntuales.
+- **En la evaluación de propuestas de desnormalización**, el DBA debe poder articular con precisión qué dependencia funcional se está violando deliberadamente, y exigir un mecanismo explícito (trigger, vista materializada, proceso batch) que mantenga la consistencia de la redundancia introducida — una desnormalización sin ese mecanismo es simplemente una inconsistencia latente.
+- **En el diagnóstico de anomalías de inserción, actualización o eliminación** reportadas como "bugs" de aplicación: con frecuencia la causa raíz es un esquema que no alcanza 2FN o 3FN, no un error de lógica de aplicación.
+- **Al dimensionar el costo de las formas normales más altas**, un DBA experimentado reconoce que normalizar exhaustivamente hasta BCNF en cada tabla no siempre es la decisión correcta: debe sopesar la reducción de redundancia contra el incremento en la cantidad de `JOIN` necesarios para las consultas más frecuentes del sistema, y documentar explícitamente cuándo se opta por detenerse en 3FN.
 
-3. **Confundir dependencia parcial con dependencia transitiva.**  
-   La parcial depende de una parte de una clave compuesta; la transitiva pasa por otro atributo.
-
-4. **Creer que BCNF y 3FN son exactamente iguales.**  
-   BCNF es más estricta.
-
-5. **Dividir tablas sin analizar las dependencias funcionales.**  
-   Una descomposición incorrecta puede perder información.
-
-6. **Creer que normalizar elimina todos los valores repetidos.**  
-   Los valores de claves foráneas se repiten de forma normal en relaciones 1:N.
-
-7. **Pensar que una base de datos más normalizada siempre es más rápida.**  
-   La normalización y el rendimiento son aspectos relacionados, pero no equivalentes.
-
-8. **Normalizar sin conocer las reglas del negocio.**  
-   Las dependencias funcionales deben reflejar las reglas reales de la organización.
+La competencia distintiva de un DBA aquí no es "saber aplicar las fórmulas" de cada forma normal, sino **identificar correctamente las dependencias funcionales reales del dominio** — un paso que requiere conocimiento del negocio, no solo de la sintaxis SQL — y usar ese análisis para justificar decisiones de diseño ante otros equipos (desarrollo, arquitectura, analítica).
 
 ---
-## Resumen: lo que debes memorizar
 
-| Concepto | Recuerda |
+## 8. Consideraciones técnicas
+
+- **La normalización es teoría relacional, no una característica de un motor específico.** Ni PostgreSQL ni Oracle Database "normalizan" un esquema automáticamente; ambos simplemente proporcionan los mecanismos (claves, restricciones, tipos de datos) para implementar el diseño que el DBA ya determinó mediante el análisis de dependencias funcionales.
+- **El costo de un `JOIN` adicional no es uniforme entre cargas de trabajo.** En sistemas **OLTP**, donde las transacciones suelen tocar pocas filas y los `JOIN` se resuelven con índices sobre claves foráneas, el costo de la normalización es generalmente bajo y sus beneficios de integridad dominan. En cargas **OLAP**, donde las consultas agregan grandes volúmenes de filas, los `JOIN` repetidos entre tablas de hechos y dimensiones normalizadas pueden ser costosos, lo que motiva modelos deliberadamente desnormalizados como el esquema en estrella (ver **[S1D4 — OLTP y OLAP](S1D4_OLTP_OLAP.md)**).
+- **Las vistas materializadas** (disponibles en ambos motores: `CREATE MATERIALIZED VIEW` en PostgreSQL y en Oracle) permiten obtener los beneficios de consulta de una estructura desnormalizada sin abandonar un esquema base normalizado: la redundancia vive en un objeto derivado y refrescable, no en las tablas transaccionales.
+- **La verificación de dependencias funcionales no puede automatizarse completamente a partir del esquema físico.** Ninguna consulta a `information_schema` (PostgreSQL) ni a las vistas `USER_*`/`ALL_*` (Oracle) puede confirmar por sí sola que una dependencia funcional existe como regla de negocio; esas vistas solo muestran las restricciones ya declaradas (claves, `CHECK`, `UNIQUE`), que son la implementación de un análisis de dependencias hecho previamente por el diseñador.
+- **La elección entre 3FN y BCNF rara vez depende del motor.** Es una decisión de modelado que se resuelve antes de escribir DDL. Donde sí interviene el motor es en cómo se implementan las claves candidatas superpuestas resultantes: cualquier clave candidata adicional a la primaria se declara como restricción `UNIQUE`, sintaxis equivalente en PostgreSQL y Oracle.
+- **Versionado:** las construcciones DDL usadas en los ejemplos de este documento (`PRIMARY KEY`, `FOREIGN KEY`, `CHECK`, `UNIQUE`) son estables desde versiones muy antiguas de ambos motores y no están sujetas a dependencias de versión relevantes para el diseño normalizado en sí.
+
+---
+
+## 9. Resumen conceptual
+
+| Concepto | Idea central |
 |---|---|
-| Normalización | Organiza los datos para reducir redundancias y anomalías. |
-| Anomalía de inserción | Dificultad para insertar información independientemente. |
-| Anomalía de actualización | El mismo dato debe modificarse en varios lugares. |
-| Anomalía de eliminación | Se pierde información no relacionada que debería conservarse. |
-| Dependencia funcional | Un atributo determina el valor de otro. |
-| Dependencia parcial | Un atributo no primo depende de una parte de una clave compuesta. |
-| Dependencia transitiva | Un atributo no primo depende de otro atributo no primo a través de una dependencia. |
-| 1FN | Valores individuales y sin grupos repetidos. |
-| 2FN | 1FN y ausencia de dependencias parciales de atributos no primos. |
-| 3FN | 2FN y ausencia de dependencias transitivas de atributos no primos. |
-| BCNF | Todo determinante de una dependencia funcional no trivial es superclave. |
-| Descomposición sin pérdida | Permite reconstruir exactamente la relación original. |
-| Conservación de dependencias | Las dependencias pueden comprobarse sin reconstruir toda la tabla. |
-| Desnormalización | Introduce redundancia controlada para necesidades concretas. |
+| Normalización | Organizar atributos en tablas según sus dependencias funcionales, para minimizar redundancia y anomalías. |
+| Anomalía de inserción | No se puede registrar un dato sin forzar la existencia de otro dato no relacionado todavía disponible. |
+| Anomalía de actualización | Un mismo valor repetido en varias filas exige múltiples modificaciones para mantener consistencia. |
+| Anomalía de eliminación | Al borrar un registro se pierde información independiente que debía conservarse. |
+| Dependencia funcional (A → B) | Para cada valor de A existe un único valor de B; es una regla de negocio, no una observación de los datos. |
+| Dependencia parcial | Un atributo no primo depende de una parte de una clave compuesta, no de la clave completa. |
+| Dependencia transitiva | Un atributo no primo depende de otro atributo no primo, que a su vez depende de la clave. |
+| Clave candidata / superclave | Conjunto mínimo (candidata) o no necesariamente mínimo (superclave) de atributos que identifica cada fila de forma única. |
+| 1FN | Valores atómicos, sin grupos repetidos, filas identificables de forma única. |
+| 2FN | 1FN + ausencia de dependencias parciales de atributos no primos respecto a una clave candidata. |
+| 3FN | 2FN + ausencia de dependencias transitivas de atributos no primos. |
+| BCNF | Todo determinante de una dependencia funcional no trivial es una superclave (más estricta que 3FN). |
+| Unión sin pérdida | Una descomposición correcta permite reconstruir exactamente la relación original mediante `JOIN`. |
+| Conservación de dependencias | Las dependencias funcionales originales pueden verificarse sin reconstruir la tabla completa. |
+| Desnormalización | Redundancia introducida deliberadamente, con un mecanismo explícito de sincronización, para favorecer un patrón de consulta específico. |
 
----
+### Documentación oficial
 
-## Recursos oficiales y complementarios
-
-### Documentación de PostgreSQL
-
-- [PostgreSQL — Database Design](https://www.postgresql.org/docs/current/ddl.html)
+- [PostgreSQL — Database Design (Chapter 5, DDL)](https://www.postgresql.org/docs/current/ddl.html)
 - [PostgreSQL — Constraints](https://www.postgresql.org/docs/current/ddl-constraints.html)
-- [PostgreSQL — Table Expressions and JOIN](https://www.postgresql.org/docs/current/queries-table-expressions.html)
-
-### Material teórico
-
-- [Database Normalization — Microsoft Learn](https://learn.microsoft.com/en-us/office/troubleshoot/access/database-normalization-description)
-- [Database Design — PostgreSQL Documentation](https://www.postgresql.org/docs/current/ddl.html)
-
-La normalización es principalmente un concepto de diseño relacional; no es una operación automática que PostgreSQL ejecute por ti. El motor proporciona las herramientas para implementar el diseño que hayas definido.
+- [PostgreSQL — Materialized Views](https://www.postgresql.org/docs/current/rules-materializedviews.html)
+- [Oracle Database — Data Integrity Concepts](https://docs.oracle.com/en/database/oracle/oracle-database/23/cncpt/data-integrity.html)
+- [Oracle Database SQL Language Reference — CREATE TABLE](https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/CREATE-TABLE.html)
+- [Oracle Database — Materialized Views Concepts](https://docs.oracle.com/en/database/oracle/oracle-database/23/dwhsg/basic-materialized-views.html)

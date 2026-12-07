@@ -1,1185 +1,325 @@
-# Semana 2 — Día 2: Entidades y atributos
+# Entidades y Atributos
 
-## 1. Objetivos de aprendizaje
-
-Al finalizar este tema debes ser capaz de:
-
-- Comprender qué es una entidad y cómo identificarla.
-- Diferenciar entidades fuertes y débiles.
-- Comprender los diferentes tipos de entidades.
-- Identificar atributos de una entidad.
-- Diferenciar los tipos de atributos.
-- Identificar atributos clave y sus características.
-- Comprender cómo se representan las entidades y atributos en un modelo ER.
-- Transformar entidades y atributos en tablas y columnas.
-- Elegir correctamente los tipos de datos de los atributos.
-- Identificar errores comunes en el diseño de entidades y atributos.
-- Comprender la importancia de las entidades y atributos para un DBA.
+> **Módulo:** Fundamentos de bases de datos y arquitectura
+> **Tema:** Entidades y atributos
 
 ---
 
-# 2. ¿Qué es una entidad?
+## 1. Introducción
 
-Una entidad (Entity) es un objeto, persona, lugar, concepto o elemento del mundo real sobre el cual necesitamos almacenar información en una base de datos.
+Las **entidades** y los **atributos** son los dos componentes más elementales del Modelo Entidad-Relación (ver el tema **Modelo ER**): una entidad representa un objeto, persona, lugar o concepto del mundo real sobre el que un sistema necesita almacenar información, y un atributo representa cada característica concreta de ese objeto que se desea registrar.
 
-En otras palabras, una entidad representa algo que tiene importancia para el sistema y sobre lo cual necesitamos registrar datos.
+Aunque a nivel conceptual son ideas sencillas de enunciar, su correcta identificación y clasificación es uno de los pasos que más determina la calidad del diseño final de una base de datos: decidir si un elemento del negocio debe modelarse como una entidad independiente o como un simple atributo de otra entidad, o decidir qué tipo de atributo es cada característica (simple, compuesto, multivaluado, derivado), condiciona directamente cómo se transformarán esos conceptos en tablas, columnas y restricciones, y qué tan bien ese diseño resistirá la evolución futura del negocio.
 
-### Ejemplos de entidades
+Para un DBA, este tema tiene una doble relevancia. Por un lado, participa en el **diseño** de nuevas estructuras, donde debe saber identificar correctamente entidades y clasificar atributos antes de escribir una sola sentencia `CREATE TABLE`. Por otro lado, con mucha mayor frecuencia en la práctica profesional, debe **interpretar** estructuras ya existentes: al observar una tabla con sus columnas, el DBA necesita poder reconocer qué entidad representa, qué tipo de atributo es cada columna, y si el diseño físico que tiene delante refleja fielmente las reglas del negocio o, por el contrario, arrastra decisiones de modelado deficientes que convendría corregir.
 
-| Sistema | Entidades |
+---
+
+## 2. Fundamentos y conceptos
+
+### 2.1. Entidad, instancia, tabla y fila: cuatro niveles que no deben confundirse
+
+Antes de clasificar entidades y atributos, es indispensable fijar con precisión cuatro términos que se usan en capas distintas de abstracción:
+
+| Término | Nivel | Qué representa |
+|---|---|---|
+| **Entidad** | Conceptual | El concepto general (`CLIENTE`, `EMPLEADO`). |
+| **Instancia** | Conceptual | Un elemento individual y concreto de esa entidad (el cliente "Carlos Pérez"). |
+| **Tabla** | Físico/relacional | La estructura que implementa la entidad en el motor de base de datos. |
+| **Fila (registro)** | Físico/relacional | La implementación concreta de una instancia dentro de la tabla. |
+
+Esta distinción evita un error conceptual frecuente: tratar "entidad" y "tabla" como si fueran siempre sinónimos exactos. En la gran mayoría de los casos una entidad se traduce en una tabla, pero, como se verá en la sección 2.3, no todo lo que aparece como "elemento" en los requisitos de un sistema debe convertirse necesariamente en su propia entidad/tabla.
+
+### 2.2. Criterios para identificar una entidad
+
+La pregunta de fondo para decidir si un elemento del negocio debe modelarse como entidad es: **¿sobre este elemento necesitamos almacenar información de forma independiente, con varias instancias y características propias?**
+
+Un elemento tiende a ser una entidad cuando:
+
+1. Tiene información propia que el sistema necesita almacenar.
+2. Puede tener varias instancias (varios clientes, varios productos).
+3. Tiene varias características (atributos) que lo describen.
+4. Necesita un identificador propio para distinguir cada instancia.
+5. Puede relacionarse con otras entidades del modelo.
+6. Tiene relevancia directa dentro de las reglas del negocio que el sistema debe soportar.
+
+### 2.3. El límite entre entidad y atributo: una decisión que depende del negocio, no de una regla fija
+
+Un mismo concepto del mundo real puede modelarse como **entidad independiente** o como **simple atributo** de otra entidad, y la decisión correcta depende exclusivamente de qué necesita el sistema, no de una regla universal.
+
+**Ejemplo**: el concepto `CATEGORÍA` de un producto.
+
+- Si el sistema solo necesita una clasificación simple, sin información adicional que administrar sobre la categoría (sin descripción, sin estado, sin reglas propias), puede bastar con un **atributo** `categoria` dentro de la tabla `producto`.
+- Si el sistema necesita administrar las categorías como tal —su descripción, su estado, sus propias reglas, o relacionarlas con otras entidades—, entonces `CATEGORÍA` debe modelarse como una **entidad** independiente, relacionada con `PRODUCTO` mediante una clave foránea.
+
+Esta misma pregunta se repite constantemente en el diseño real: una "dirección" puede ser un atributo compuesto de `CLIENTE`, o puede convertirse en una entidad `DIRECCION` independiente si un mismo cliente puede tener varias direcciones que necesitan administrarse por separado (facturación, envío). No existe una respuesta correcta en abstracto: depende de los requisitos del negocio que el modelo debe representar.
+
+---
+
+## 3. Arquitectura y componentes
+
+### 3.1. Clasificación de las entidades
+
+Más allá de la distinción entre entidad fuerte y débil (desarrollada en profundidad en el tema **Modelo ER**), conviene reforzar aquí los dos tipos que un DBA encuentra con mayor frecuencia al interpretar esquemas reales:
+
+- **Entidad fuerte**: se identifica de forma independiente, mediante un atributo propio (su propia clave primaria). La gran mayoría de las entidades centrales de un negocio (`CLIENTE`, `PRODUCTO`, `EMPLEADO`, `DEPARTAMENTO`) son de este tipo.
+- **Entidad débil**: su identificación depende de otra entidad (la *entidad propietaria*); su clave primaria se compone, al menos en parte, de la clave de esa entidad propietaria combinada con un discriminador propio (ver ejemplo de `BENEFICIARIO` respecto de `EMPLEADO` en el tema **Modelo ER**).
+- **Entidad asociativa**: resuelve una relación muchos a muchos entre dos entidades, y con frecuencia incorpora **atributos propios de la relación** que no pertenecen a ninguna de las dos entidades originales (por ejemplo, `MATRICULA` entre `ESTUDIANTE` y `CURSO`, con sus propios atributos `fecha_matricula` y `nota_final`).
+
+### 3.2. Clasificación de los atributos
+
+Los atributos se clasifican según cuatro criterios distintos, que pueden combinarse entre sí para un mismo atributo (un atributo puede ser, simultáneamente, simple, monovalorado y obligatorio):
+
+#### Según su divisibilidad
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Simple (atómico)** | No se descompone en partes significativas para el sistema. | `edad`, `salario` |
+| **Compuesto** | Puede dividirse en componentes con sentido propio. | `direccion` → calle, ciudad, código postal |
+
+#### Según la cantidad de valores que admite por instancia
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Monovalorado** | Tiene un único valor por cada instancia de la entidad. | `fecha_nacimiento` |
+| **Multivaluado** | Puede tener varios valores simultáneos para la misma instancia. | Los teléfonos de un cliente |
+
+#### Según su forma de obtención
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Almacenado (base)** | Su valor se captura y se guarda directamente. | `fecha_nacimiento` |
+| **Derivado** | Su valor puede calcularse a partir de otros atributos. | `edad`, calculable desde `fecha_nacimiento` |
+
+#### Según su función dentro de la identificación y la obligatoriedad
+
+| Tipo | Descripción | Ejemplo |
+|---|---|---|
+| **Clave (identificador)** | Permite identificar de forma única cada instancia. | `id_cliente` |
+| **Obligatorio** | Debe tener un valor para toda instancia. | `nombre` |
+| **Opcional** | Puede no tener valor para algunas instancias. | `telefono_secundario` |
+
+### 3.3. El dominio de un atributo
+
+El **dominio** de un atributo es el conjunto de valores que ese atributo puede legítimamente tomar, según las reglas del negocio. Por ejemplo, el dominio del atributo `estado_pedido` podría limitarse a los valores `PENDIENTE`, `PAGADO`, `ENVIADO` y `CANCELADO`; el dominio de `salario` podría limitarse a valores numéricos no negativos.
+
+El dominio no debe confundirse con el **tipo de dato**: el tipo de dato (`VARCHAR`, `NUMERIC`, `DATE`) define una **categoría general** de valores posibles a nivel del motor; el dominio es una regla **más específica**, propia del negocio, que puede requerir mecanismos adicionales (restricciones `CHECK`, tipos de dominio definidos por el usuario) para hacerse cumplir dentro del motor, como se detalla en la sección 5.2.
+
+---
+
+## 4. Funcionamiento interno: de entidades y atributos a estructuras físicas
+
+### 4.1. Transformación general
+
+Como se describió con mayor detalle en el tema **Modelo ER**, cada tipo de atributo sigue una regla de transformación propia al pasar del modelo conceptual al modelo físico:
+
+| Elemento conceptual | Transformación habitual |
 |---|---|
-| Universidad | Estudiante, profesor, curso, matrícula |
-| Hospital | Paciente, médico, cita, medicamento |
-| Banco | Cliente, cuenta, transacción, préstamo |
-| Tienda | Cliente, producto, pedido, categoría |
-| Empresa | Empleado, departamento, proyecto |
-| Biblioteca | Libro, autor, usuario, préstamo |
+| Entidad | Tabla |
+| Atributo simple | Columna |
+| Atributo compuesto | Varias columnas independientes, o una tabla aparte si el componente tiene relaciones propias |
+| Atributo multivaluado | Tabla independiente relacionada mediante clave foránea |
+| Atributo derivado | Habitualmente **no** se almacena como columna; se calcula en la consulta (ver sección 4.3 para la alternativa de columna generada) |
+| Atributo clave | `PRIMARY KEY` de la tabla |
 
-Por ejemplo, en un sistema de una tienda necesitamos almacenar información de los clientes.
+### 4.2. Qué ocurre internamente cuando se declara una columna
 
-Cada cliente tiene características como nombre, apellido, correo y teléfono.
+Al ejecutar una sentencia que define una columna (por ejemplo, dentro de un `CREATE TABLE`), el motor realiza, conceptualmente, los siguientes pasos:
 
-Por lo tanto, CLIENTE es una entidad.
+1. **Registra la columna en el catálogo del sistema** (el diccionario de datos interno del motor): su nombre, su posición ordinal dentro de la tabla, su tipo de dato, y si admite valores nulos.
+2. **Reserva el tipo de almacenamiento correspondiente**: cada tipo de dato tiene una representación física interna propia (tamaño fijo o variable, codificación), que determina cuánto espacio ocupará cada valor dentro de una fila.
+3. **Asocia las restricciones declaradas** (`NOT NULL`, `CHECK`, `DEFAULT`, `UNIQUE`) como metadatos adicionales que el motor validará en cada operación de escritura posterior sobre esa columna.
+4. **Actualiza las vistas de catálogo consultables por el DBA**: en PostgreSQL, estas definiciones quedan reflejadas en las vistas estándar `information_schema.columns` y en el catálogo propio `pg_attribute`; en Oracle Database, quedan reflejadas en las vistas del diccionario de datos `USER_TAB_COLUMNS` / `ALL_TAB_COLUMNS` / `DBA_TAB_COLUMNS`.
 
-### Representación
+### 4.3. Atributos derivados: cálculo en consulta frente a columnas generadas
 
-En un diagrama ER tradicional, una entidad se representa mediante un rectángulo.
+Cuando se decide no almacenar un atributo derivado como un valor fijo (para evitar que quede desactualizado respecto de los atributos de los que depende), existen, en la práctica, dos formas de obtenerlo:
 
-```text
-+----------------------+
-|       CLIENTE        |
-+----------------------+
-```
+1. **Calcularlo en el momento de la consulta**, mediante una expresión SQL que combina los atributos base (por ejemplo, calculando la edad a partir de la fecha de nacimiento cada vez que se consulta).
+2. **Declarar una columna generada (*generated/virtual column*)**, una capacidad que ambos motores ofrecen, aunque con sintaxis propia:
+   - **PostgreSQL** ofrece columnas generadas almacenadas mediante `GENERATED ALWAYS AS (expresión) STORED` (disponible desde PostgreSQL 12): el valor se calcula a partir de otras columnas de la misma fila y se almacena físicamente, pero el motor impide que se le asigne un valor directamente por `INSERT`/`UPDATE`, garantizando que nunca queda desincronizado respecto de las columnas de las que depende.
+   - **Oracle Database** ofrece una capacidad equivalente mediante **columnas virtuales** (*virtual columns*), definidas con `GENERATED ALWAYS AS (expresión)`, que por defecto no se almacenan físicamente (se calculan en el momento de accederse), aunque pueden indexarse como si fueran columnas reales.
 
-En una base de datos relacional, generalmente una entidad se convierte en una tabla.
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100),
-    apellido VARCHAR(100),
-    correo VARCHAR(150)
-);
-```
-
-En este ejemplo:
-
-- CLIENTE es la entidad.
-- cliente es la tabla creada en PostgreSQL.
-- Cada fila representa una instancia de la entidad.
-- Cada columna representa un atributo.
-
-## 2.1 ¿Qué es una instancia de una entidad?
-
-Es un elemento individual que pertenece a una entidad.
-
-Por ejemplo, si tenemos la entidad CLIENTE, cada cliente registrado es una instancia.
-
-| id_cliente | nombre | apellido |
-|---|---|---|
-| 1 | Carlos | Pérez |
-| 2 | María | Gómez |
-| 3 | Andrés | López |
-
-Aquí tenemos:
-
-- Una entidad: CLIENTE.
-- Tres instancias: Carlos, María y Andrés.
-
-Es importante diferenciar:
-
-- Entidad: representa el concepto general.
-- Instancia: representa un elemento específico de ese concepto.
-- Tabla: implementación de la entidad en una base de datos relacional.
-- Fila o registro: implementación de una instancia.
-
-## 2.2 ¿Cómo identificar una entidad?
-
-Para identificar entidades debemos analizar qué elementos necesita administrar el sistema.
-
-Una buena pregunta es:
-
-**¿Sobre qué elementos necesitamos almacenar información de manera independiente?**
-
-Ejemplo: una empresa necesita administrar empleados, departamentos y proyectos.
-
-Podemos identificar:
-
-- EMPLEADO: porque necesitamos registrar información de cada empleado.
-- DEPARTAMENTO: porque necesitamos registrar información de cada departamento.
-- PROYECTO: porque necesitamos registrar información de cada proyecto.
-
-Sin embargo, no toda palabra que aparece en los requisitos de un sistema necesariamente debe convertirse en una entidad.
-
-Debemos analizar si representa un elemento que necesita identificarse, almacenarse y administrarse.
-
-### Criterios para identificar una entidad
-
-1. Tiene información propia que necesitamos almacenar.
-2. Puede tener varias instancias.
-3. Tiene características o atributos.
-4. Puede necesitar un identificador.
-5. Puede relacionarse con otras entidades.
-6. Tiene importancia dentro de las reglas del negocio.
+Esta capacidad resuelve, a nivel físico, la tensión descrita en la sección 3.2 entre "no almacenar un derivado para evitar inconsistencias" y "necesitar su valor con frecuencia por razones de rendimiento": una columna generada se mantiene siempre consistente con sus columnas base porque es el propio motor, no la aplicación, quien garantiza su cálculo.
 
 ---
 
-# 3. Clasificación de las entidades
+## 5. Conceptos técnicos importantes
 
-Existen diferentes formas de clasificar las entidades dependiendo de su naturaleza y función dentro del modelo.
+### 5.1. La regla de integridad de entidad
 
-## 3.1 Entidad fuerte
+La **regla de integridad de entidad** (*entity integrity*) es un principio fundamental del modelo relacional: **toda tabla debe tener una clave primaria, y ningún componente de esa clave primaria puede contener un valor `NULL`**. Esta regla no es una convención de buenas prácticas: es aplicada de forma obligatoria por el motor en el momento de declarar una restricción `PRIMARY KEY` (que internamente combina, en ambos motores, una restricción de unicidad con una restricción implícita de no nulidad sobre cada columna que la compone).
 
-Una entidad fuerte es aquella que puede identificarse de manera independiente, sin necesitar otra entidad para completar su identificación.
+Esta regla está directamente conectada con el concepto de **atributo clave** descrito en la sección 3.2: un atributo clave, por definición, no puede admitir ausencia de valor, porque dejaría de cumplir su función de identificar de forma confiable cada instancia.
 
-Generalmente tiene su propia clave primaria.
+### 5.2. Mecanismos para controlar el dominio de un atributo
 
-Ejemplos:
+Controlar el dominio de un atributo (sección 3.3) dentro del motor se logra combinando distintos mecanismos, con diferencias relevantes entre PostgreSQL y Oracle Database:
 
-- CLIENTE.
-- PRODUCTO.
-- EMPLEADO.
-- DEPARTAMENTO.
+- **Tipo de dato**: la primera capa de control, que acota la categoría general de valores (un `DATE` no admite un texto arbitrario).
+- **Restricción `CHECK`**: permite expresar reglas de dominio más específicas, como limitar `estado_pedido` a un conjunto de valores concretos, o exigir que `salario` sea no negativo.
+- **Dominio definido por el usuario (*domain*)**: **PostgreSQL** permite crear explícitamente un tipo de dominio reutilizable mediante `CREATE DOMAIN`, que encapsula un tipo base junto con restricciones asociadas, de forma que ese dominio pueda reutilizarse en varias columnas o tablas sin repetir la misma restricción `CHECK` una y otra vez. **Oracle Database no ofrece un equivalente directo a `CREATE DOMAIN`**; el control de dominio reutilizable en Oracle se logra habitualmente mediante restricciones `CHECK` repetidas en cada tabla, mediante **subtipos** en el contexto de PL/SQL, o mediante tipos de objeto definidos por el usuario cuando el caso lo justifica.
 
-Ejemplo:
+### 5.3. NULL y lógica de tres valores
 
-```text
-+---------------------+
-|       CLIENTE       |
-+---------------------+
-| PK id_cliente       |
-|    nombre           |
-|    apellido         |
-|    correo           |
-+---------------------+
-```
+El valor `NULL` representa la **ausencia de información** (un valor desconocido, no aplicable o aún no capturado), y no debe confundirse con cero, con una cadena vacía, o con el valor booleano falso: son conceptualmente distintos, y el motor los trata de forma diferente. En SQL, la presencia de `NULL` introduce una **lógica de tres valores** (verdadero, falso, y *desconocido*): cualquier comparación directa contra `NULL` (por ejemplo, `columna = NULL`) no produce verdadero ni falso, sino *desconocido*, razón por la cual deben usarse los operadores específicos (`IS NULL`, `IS NOT NULL`) para evaluar la ausencia de valor.
 
-La entidad CLIENTE tiene su propio identificador: id_cliente.
+Esta distinción es relevante al clasificar un atributo como **obligatorio** u **opcional** (sección 3.2): un atributo obligatorio se declara `NOT NULL` precisamente para impedir que el motor acepte la ausencia de información en un campo que el negocio exige conocer siempre.
 
-Por lo tanto, puede identificarse independientemente de otras entidades.
+### 5.4. Tipos de datos: equivalencias generales entre PostgreSQL y Oracle Database
 
-## 3.2 Entidad débil
+Al transformar atributos en columnas físicas, cada motor ofrece su propio catálogo de tipos de datos. La siguiente tabla resume las equivalencias más utilizadas, sin asumir que su comportamiento interno es idéntico entre ambos motores:
 
-Una entidad débil es aquella cuya identificación depende de otra entidad.
-
-No tiene una identificación completa e independiente dentro del modelo ER.
-
-Ejemplo:
-
-Una empresa registra empleados y los familiares que cada empleado tiene como beneficiarios.
-
-Podemos tener:
-
-**EMPLEADO**
-
-- id_empleado.
-- nombre.
-- apellido.
-
-**BENEFICIARIO**
-
-- numero_beneficiario.
-- nombre.
-- parentesco.
-
-El número de beneficiario puede repetirse entre empleados diferentes.
-
-Por ejemplo:
-
-| id_empleado | numero_beneficiario | nombre |
+| Categoría | PostgreSQL | Oracle Database |
 |---|---|---|
-| 1 | 1 | Laura |
-| 1 | 2 | Pedro |
-| 2 | 1 | Andrés |
+| Entero | `SMALLINT`, `INTEGER`, `BIGINT` | `NUMBER` (sin decimales, o con precisión y escala definida), `PLS_INTEGER` en PL/SQL |
+| Decimal exacto | `NUMERIC(p,s)` | `NUMBER(p,s)` |
+| Texto de longitud variable acotada | `VARCHAR(n)` | `VARCHAR2(n)` |
+| Texto de longitud variable sin límite práctico definido a priori | `TEXT` | `CLOB` (para textos muy extensos; `VARCHAR2` tiene un límite máximo propio según configuración) |
+| Fecha (sin hora) | `DATE` | `DATE` (en Oracle, `DATE` almacena también una componente de hora, a diferencia de PostgreSQL) |
+| Fecha y hora | `TIMESTAMP` | `TIMESTAMP` |
+| Verdadero/falso | `BOOLEAN` | Sin tipo booleano nativo en SQL hasta versiones recientes (Oracle Database 23c introduce `BOOLEAN` en SQL); tradicionalmente se modela mediante `NUMBER(1)` o `CHAR(1)` con una restricción `CHECK` |
+| Identificador universal | `UUID` | No existe un tipo nativo equivalente; se modela habitualmente como `RAW(16)` o `VARCHAR2(36)` |
 
-Para identificar un beneficiario necesitamos combinar:
-
-- id_empleado.
-- numero_beneficiario.
-
-La clave primaria podría ser:
-
-```sql
-PRIMARY KEY (id_empleado, numero_beneficiario)
-```
-
-En este caso, BENEFICIARIO es una entidad débil respecto a EMPLEADO.
-
-### Características de una entidad débil
-
-- Depende de otra entidad para su identificación.
-- Tiene una relación identificadora con una entidad fuerte.
-- Generalmente utiliza una clave parcial.
-- Su identificación suele incluir la clave de la entidad propietaria.
-
-**Importante:** Una entidad débil no necesariamente significa que no pueda existir físicamente por separado. Se refiere a su dependencia dentro del modelo de identificación.
-
-## 3.3 Entidad asociativa
-
-Una entidad asociativa permite representar una relación entre dos o más entidades.
-
-Se utiliza especialmente para resolver relaciones muchos a muchos (N:M).
-
-Ejemplo:
-
-Un estudiante puede inscribirse en muchos cursos y un curso puede tener muchos estudiantes.
-
-Necesitamos una entidad intermedia llamada MATRICULA.
-
-```text
-ESTUDIANTE
-    |
-    | 1
-    |
-    | N
-MATRICULA
-    |
-    | N
-    |
-    | 1
-  CURSO
-```
-
-MATRICULA puede almacenar:
-
-- id_estudiante.
-- id_curso.
-- fecha_matricula.
-- estado.
-- nota_final.
-
-La entidad asociativa tiene información propia y representa la participación de un estudiante en un curso.
+> **Advertencia importante**: estas equivalencias son una guía general de correspondencia conceptual, no una afirmación de que ambos tipos se comporten de forma idéntica a nivel interno (precisión, rango, almacenamiento). Antes de dar por válida una equivalencia en un diseño real, se debe consultar la documentación oficial de la versión exacta del motor administrado.
 
 ---
 
-# 4. ¿Qué es un atributo?
+## 6. Ejemplos ilustrativos
 
-Un atributo (Attribute) es una característica o propiedad que describe una entidad.
+Los siguientes fragmentos son ilustrativos: muestran cómo los conceptos de entidad y atributo se reflejan en estructuras reales. No son una secuencia de pasos para ejecutar.
 
-Los atributos permiten almacenar los detalles de cada instancia.
-
-Ejemplo:
-
-La entidad CLIENTE puede tener los siguientes atributos:
-
-- id_cliente.
-- nombre.
-- apellido.
-- correo.
-- teléfono.
-- fecha_nacimiento.
-
-Representación:
-
-```text
-              CLIENTE
-                 |
-    +------------+------------+
-    |            |            |
- id_cliente    nombre       apellido
-    |
-  correo
-    |
- telefono
-```
-
-En una base de datos relacional, cada atributo generalmente se convierte en una columna.
-
-Ejemplo:
+### 6.1. Atributo multivaluado resuelto como tabla independiente (PostgreSQL)
 
 ```sql
 CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100),
-    apellido VARCHAR(100),
-    correo VARCHAR(150),
-    telefono VARCHAR(20),
-    fecha_nacimiento DATE
-);
-```
-
-Aquí:
-
-- id_cliente es un atributo.
-- nombre es un atributo.
-- apellido es un atributo.
-- correo es un atributo.
-- telefono es un atributo.
-- fecha_nacimiento es un atributo.
-
-## 4.1 Diferencia entre entidad y atributo
-
-Esta diferencia es fundamental.
-
-| Entidad | Atributo |
-|---|---|
-| Representa un elemento o concepto | Representa una característica |
-| Generalmente se transforma en una tabla | Generalmente se transforma en una columna |
-| Puede tener múltiples instancias | Describe cada instancia |
-| Puede tener relaciones | Puede participar en la identificación |
-
-Ejemplo:
-
-En una universidad:
-
-- ESTUDIANTE es una entidad.
-- nombre es un atributo.
-- fecha_nacimiento es un atributo.
-- CURSO es una entidad.
-- nombre_curso es un atributo.
-
-### ¿Cómo saber si algo es una entidad o un atributo?
-
-Supongamos que estamos diseñando una base de datos para una tienda.
-
-Tenemos el siguiente elemento: CATEGORÍA.
-
-¿Es una entidad o un atributo?
-
-Depende de los requisitos.
-
-**Caso 1: Categoría como atributo**
-
-Si únicamente necesitamos guardar una clasificación sencilla del producto y no necesitamos administrar información adicional sobre ella, podría ser un atributo.
-
-```text
-PRODUCTO
-- id_producto
-- nombre
-- categoria
-```
-
-**Caso 2: Categoría como entidad**
-
-Si necesitamos administrar categorías, sus descripciones, estados y relaciones con productos, es mejor crear una entidad independiente.
-
-```text
-PRODUCTO
-- id_producto
-- nombre
-- id_categoria (FK)
-
-CATEGORIA
-- id_categoria
-- nombre
-- descripcion
-- estado
-```
-
-La decisión depende de las necesidades del negocio y de cómo se utilizará la información.
-
----
-
-# 5. Tipos de atributos
-
-Los atributos pueden clasificarse según su estructura, cantidad de valores, forma de obtención y función dentro del modelo.
-
-## 5.1 Atributo simple
-
-Es un atributo que se considera indivisible para el propósito del sistema.
-
-Ejemplos:
-
-- Edad.
-- Salario.
-- Estado.
-- Fecha_nacimiento.
-- Peso.
-
-Ejemplo:
-
-```text
-EMPLEADO
-- id_empleado
-- nombre
-- salario
-```
-
-El salario se considera simple porque no necesitamos dividirlo en componentes para representar el dato.
-
-## 5.2 Atributo compuesto
-
-Es un atributo que puede dividirse en componentes más pequeños.
-
-Ejemplo: DIRECCIÓN.
-
-Puede estar compuesta por:
-
-- Calle.
-- Número.
-- Barrio.
-- Ciudad.
-- Departamento.
-- Código postal.
-
-Otro ejemplo: NOMBRE COMPLETO.
-
-Puede dividirse en:
-
-- Primer nombre.
-- Segundo nombre.
-- Primer apellido.
-- Segundo apellido.
-
-### ¿Por qué utilizar atributos compuestos?
-
-Porque en ocasiones necesitamos consultar o modificar sus componentes de manera independiente.
-
-Por ejemplo:
-
-- Buscar clientes por ciudad.
-- Filtrar empleados por departamento.
-- Consultar personas por apellido.
-
-En una base de datos relacional, normalmente los componentes se representan como columnas independientes cuando se necesitan consultar por separado.
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    primer_nombre VARCHAR(50),
-    segundo_nombre VARCHAR(50),
-    primer_apellido VARCHAR(50),
-    segundo_apellido VARCHAR(50),
-    ciudad VARCHAR(100),
-    barrio VARCHAR(100)
-);
-```
-
-## 5.3 Atributo monovalorado
-
-Es un atributo que tiene un único valor para cada instancia de una entidad.
-
-Ejemplo:
-
-Un empleado tiene una fecha de nacimiento.
-
-| id_empleado | nombre | fecha_nacimiento |
-|---|---|---|
-| 1 | Carlos | 1990-05-10 |
-| 2 | María | 1995-08-15 |
-
-Cada empleado tiene un solo valor de fecha de nacimiento.
-
-## 5.4 Atributo multivaluado
-
-Es un atributo que puede tener varios valores para una misma instancia.
-
-Ejemplo:
-
-Un cliente puede tener varios números telefónicos.
-
-```text
-CLIENTE
-- id_cliente
-- nombre
-- telefonos
-```
-
-Conceptualmente:
-
-```text
-Carlos
-  |
-  +-- 3001111111
-  +-- 3012222222
-  +-- 3023333333
-```
-
-En la notación Chen se representa mediante un óvalo doble.
-
-### ¿Cómo se implementa en una base de datos relacional?
-
-No es recomendable almacenar varios teléfonos en una sola columna separados por comas.
-
-Una solución normalizada es crear una tabla independiente.
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100)
+    id_cliente INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre     VARCHAR(100) NOT NULL
 );
 
 CREATE TABLE telefono_cliente (
-    id_telefono INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    id_cliente INT NOT NULL,
-    telefono VARCHAR(20) NOT NULL,
-
-    FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
+    id_telefono INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente  INTEGER NOT NULL REFERENCES cliente (id_cliente),
+    telefono    VARCHAR(20) NOT NULL
 );
 ```
 
-De esta manera, cada teléfono se almacena en un registro independiente.
+El atributo multivaluado `telefonos` del concepto `CLIENTE` no se representa como una columna que almacene varios valores, sino como una tabla relacionada, permitiendo que cada número telefónico sea un dato consultable, validable y modificable de forma independiente.
 
-## 5.5 Atributo derivado
-
-Es un atributo cuyo valor puede calcularse a partir de otros datos almacenados.
-
-Ejemplo:
-
-La edad puede calcularse utilizando la fecha de nacimiento.
-
-```text
-fecha_nacimiento = 1990-05-10
-
-edad = calcular según la fecha actual
-```
-
-En un modelo ER tradicional, los atributos derivados se representan con óvalos discontinuos.
-
-### ¿Se deben almacenar los atributos derivados?
-
-Depende del caso.
-
-Por ejemplo, la edad cambia con el tiempo. Si la almacenamos como un dato fijo, puede quedar desactualizada.
-
-Es preferible almacenar fecha_nacimiento y calcular la edad cuando se necesite.
-
-En PostgreSQL:
+### 6.2. Dominio reutilizable mediante `CREATE DOMAIN` (PostgreSQL)
 
 ```sql
-SELECT
-    fecha_nacimiento,
-    EXTRACT(YEAR FROM AGE(CURRENT_DATE, fecha_nacimiento))::INT AS edad
-FROM cliente;
-```
+CREATE DOMAIN estado_pedido_valido AS VARCHAR(20)
+    CHECK (VALUE IN ('PENDIENTE', 'PAGADO', 'ENVIADO', 'CANCELADO'));
 
-Otros ejemplos de atributos derivados:
-
-- Total de una factura: suma de sus detalles.
-- Saldo de una cuenta: depende de sus movimientos, según las reglas del sistema.
-- Duración de un contrato: diferencia entre fechas.
-- Total de pedidos: cantidad de pedidos registrados para un cliente.
-
-**Importante:** No todos los valores calculables deben evitarse como columnas almacenadas. En determinados sistemas se pueden almacenar valores derivados por razones de rendimiento, auditoría o requisitos históricos, siempre que se controle su consistencia.
-
-## 5.6 Atributo clave
-
-Es un atributo que permite identificar de manera única una instancia de una entidad.
-
-Ejemplo:
-
-```text
-CLIENTE
-- id_cliente (PK)
-- nombre
-- apellido
-- correo
-```
-
-El atributo id_cliente identifica a cada cliente.
-
-En los diagramas ER tradicionales se representa subrayado.
-
-### Características
-
-- Debe identificar de manera única cada instancia.
-- No debe tener valores repetidos.
-- Debe permitir identificar los registros de forma confiable.
-- En una clave primaria no se permiten valores NULL.
-
-## 5.7 Atributo opcional
-
-Es un atributo que puede no tener un valor para algunas instancias.
-
-Ejemplo:
-
-Un cliente puede tener un teléfono secundario, pero no todos los clientes lo proporcionan.
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    telefono_secundario VARCHAR(20)
+CREATE TABLE pedido (
+    id_pedido INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    estado    estado_pedido_valido NOT NULL
 );
 ```
 
-En este caso, telefono_secundario permite NULL.
+El dominio `estado_pedido_valido` encapsula el tipo base y la regla de valores permitidos en un solo objeto reutilizable; cualquier otra tabla que necesite una columna de estado de pedido puede declararla con ese mismo dominio, sin repetir la restricción `CHECK`.
 
-## 5.8 Atributo obligatorio
-
-Es un atributo que debe tener un valor para cada instancia.
-
-Ejemplo:
-
-El nombre de un cliente es obligatorio.
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-```
-
-La restricción NOT NULL impide que el atributo quede sin valor.
-
----
-
-# 6. Claves y atributos identificadores
-
-Los atributos también cumplen funciones especiales dentro del diseño de bases de datos.
-
-Es importante conocer los siguientes conceptos.
-
-## 6.1 Clave primaria (Primary Key)
-
-Es el atributo o conjunto de atributos elegido para identificar de manera única cada registro.
-
-Ejemplo:
-
-```sql
-CREATE TABLE empleado (
-    id_empleado INT PRIMARY KEY,
-    nombre VARCHAR(100),
-    salario NUMERIC(12,2)
-);
-```
-
-id_empleado es la clave primaria.
-
-## 6.2 Clave candidata (Candidate Key)
-
-Es un atributo o combinación de atributos que puede identificar de manera única cada instancia.
-
-Ejemplo:
-
-Una tabla de empleados tiene:
-
-- id_empleado.
-- numero_documento.
-- correo_corporativo.
-
-Si los tres son únicos y obligatorios según las reglas del sistema, pueden ser claves candidatas.
-
-Elegimos una como clave primaria y las demás pueden tener restricciones UNIQUE.
-
-## 6.3 Clave alternativa
-
-Es una clave candidata que no fue seleccionada como clave primaria.
-
-Ejemplo:
-
-- id_empleado: PK.
-- numero_documento: clave alternativa.
-- correo_corporativo: clave alternativa.
-
-En PostgreSQL:
-
-```sql
-CREATE TABLE empleado (
-    id_empleado INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    numero_documento VARCHAR(30) NOT NULL UNIQUE,
-    correo_corporativo VARCHAR(150) NOT NULL UNIQUE,
-    nombre VARCHAR(100) NOT NULL
-);
-```
-
-## 6.4 Clave compuesta
-
-Está formada por dos o más atributos.
-
-Ejemplo:
-
-Una tabla de matrícula puede utilizar:
-
-- id_estudiante.
-- id_curso.
-
-La combinación identifica cada matrícula.
-
-```sql
-CREATE TABLE matricula (
-    id_estudiante INT,
-    id_curso INT,
-    fecha_matricula DATE,
-
-    PRIMARY KEY (id_estudiante, id_curso)
-);
-```
-
-Ninguna de las dos columnas tiene que ser única por separado, pero su combinación sí debe serlo.
-
-## 6.5 Clave sustituta (Surrogate Key)
-
-Es un identificador creado artificialmente para identificar registros, sin representar necesariamente un dato del negocio.
-
-Ejemplo:
-
-```sql
-id_cliente BIGINT GENERATED ALWAYS AS IDENTITY
-```
-
-El identificador se genera automáticamente.
-
-Se diferencia de una clave natural porque no representa directamente un atributo propio del negocio.
-
-**Ejemplo de clave natural:** número de documento de identidad.
-
-**Ejemplo de clave sustituta:** id_cliente generado por la base de datos.
-
-Un DBA debe comprender cuándo conviene utilizar cada alternativa.
-
----
-
-# 7. Dominio de un atributo
-
-El dominio de un atributo es el conjunto de valores permitidos que puede tomar ese atributo.
-
-Por ejemplo:
-
-Para el atributo estado de un pedido, podríamos definir los valores permitidos:
-
-- PENDIENTE.
-- PAGADO.
-- ENVIADO.
-- CANCELADO.
-
-El dominio establece qué valores son válidos.
-
-Otro ejemplo:
-
-| Atributo | Dominio |
-|---|---|
-| edad | Números enteros dentro de un rango válido |
-| correo | Cadenas con formato de correo |
-| fecha_nacimiento | Fechas válidas |
-| salario | Valores numéricos no negativos |
-| estado_pedido | Estados definidos por el negocio |
-
-### ¿Cómo controlar el dominio en PostgreSQL?
-
-Mediante tipos de datos y restricciones.
+### 6.3. El mismo control de dominio en Oracle Database (sin `CREATE DOMAIN`)
 
 ```sql
 CREATE TABLE pedido (
-    id_pedido INT PRIMARY KEY,
-    estado VARCHAR(20) NOT NULL,
-    total NUMERIC(12,2) NOT NULL,
+    id_pedido NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    estado    VARCHAR2(20) NOT NULL,
 
-    CONSTRAINT chk_estado
-        CHECK (
-            estado IN (
-                'PENDIENTE',
-                'PAGADO',
-                'ENVIADO',
-                'CANCELADO'
-            )
-        ),
-
-    CONSTRAINT chk_total
-        CHECK (total >= 0)
+    CONSTRAINT chk_pedido_estado
+        CHECK (estado IN ('PENDIENTE', 'PAGADO', 'ENVIADO', 'CANCELADO'))
 );
 ```
 
-Aquí estamos estableciendo reglas sobre los valores permitidos.
+Al no existir un equivalente directo a `CREATE DOMAIN` en Oracle Database (sección 5.2), la misma regla de dominio se expresa repitiendo la restricción `CHECK` directamente en cada tabla que la necesite.
 
-**Importante:** El tipo de dato define una categoría de valores posibles, mientras que las restricciones permiten establecer reglas más específicas.
-
----
-
-# 8. Tipos de datos de los atributos
-
-Cuando transformamos un modelo lógico en un modelo físico, debemos elegir tipos de datos apropiados.
-
-En PostgreSQL, algunos de los tipos más utilizados son:
-
-| Tipo | Uso | Ejemplo |
-|---|---|---|
-| SMALLINT | Enteros pequeños | 25 |
-| INTEGER | Números enteros | 1000 |
-| BIGINT | Enteros grandes | 987654321 |
-| NUMERIC | Números decimales exactos | 1500.50 |
-| REAL | Números aproximados | 3.1415 |
-| VARCHAR(n) | Texto de longitud máxima definida | 'Carlos' |
-| TEXT | Texto de longitud variable | Descripción |
-| DATE | Fecha | 2026-11-27 |
-| TIME | Hora | 14:30:00 |
-| TIMESTAMP | Fecha y hora | 2026-11-27 14:30:00 |
-| BOOLEAN | Verdadero o falso | TRUE |
-| UUID | Identificador universal | UUID |
-
-### Ejemplo de selección de tipos
-
-Para una entidad EMPLEADO:
+### 6.4. Columna generada para un atributo derivado
 
 ```sql
-CREATE TABLE empleado (
-    id_empleado BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    apellido VARCHAR(100) NOT NULL,
-    documento VARCHAR(30) UNIQUE NOT NULL,
-    salario NUMERIC(12,2),
-    fecha_nacimiento DATE,
-    fecha_contratacion DATE NOT NULL,
-    activo BOOLEAN NOT NULL DEFAULT TRUE
+-- PostgreSQL (columna generada almacenada)
+CREATE TABLE factura (
+    id_factura   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cantidad     NUMERIC(10,2) NOT NULL,
+    precio_unit  NUMERIC(10,2) NOT NULL,
+    total        NUMERIC(10,2) GENERATED ALWAYS AS (cantidad * precio_unit) STORED
 );
 ```
 
-### Buenas prácticas al elegir tipos de datos
-
-1. Utilizar INTEGER o BIGINT según el volumen esperado de identificadores.
-2. Utilizar NUMERIC para cantidades monetarias que requieren precisión decimal.
-3. Utilizar DATE para fechas sin hora.
-4. Utilizar TIMESTAMP para registrar fecha y hora.
-5. Utilizar VARCHAR para cadenas con límites definidos.
-6. Utilizar TEXT cuando no sea necesario establecer un límite específico.
-7. Utilizar BOOLEAN para valores verdaderos o falsos.
-8. Evitar almacenar números telefónicos como INTEGER: deben ser texto porque pueden incluir prefijos, ceros iniciales y otros caracteres.
-9. No almacenar fechas como VARCHAR si necesitas operaciones y validaciones propias de fechas.
-
----
-
-# 9. Representación de entidades y atributos en el modelo ER
-
-En la notación Chen:
-
-| Elemento | Representación |
-|---|---|
-| Entidad | Rectángulo |
-| Entidad débil | Rectángulo doble |
-| Atributo | Óvalo |
-| Atributo clave | Óvalo con nombre subrayado |
-| Atributo multivaluado | Óvalo doble |
-| Atributo derivado | Óvalo discontinuo |
-| Relación | Rombo |
-
-Ejemplo conceptual:
-
-```text
-                  (nombre)
-                     |
-                     |
-(documento) ---- [EMPLEADO] ---- (salario)
-                     |
-                     |
-              (fecha_ingreso)
-```
-
-En este ejemplo:
-
-- EMPLEADO es la entidad.
-- nombre es un atributo.
-- documento es un atributo.
-- salario es un atributo.
-- fecha_ingreso es un atributo.
-
-En la práctica, las herramientas modernas también utilizan notación Crow's Foot para mostrar las tablas, sus columnas y sus relaciones.
-
----
-
-# 10. Del diseño de entidades y atributos a PostgreSQL
-
-Vamos a desarrollar un ejemplo completo.
-
-## Escenario: Sistema de empleados de una empresa
-
-Una empresa necesita almacenar información de sus empleados.
-
-Cada empleado tiene:
-
-- Identificador.
-- Documento.
-- Nombre.
-- Apellido.
-- Correo electrónico.
-- Teléfono.
-- Fecha de nacimiento.
-- Salario.
-- Estado.
-
-### Paso 1. Identificar la entidad
-
-La entidad es EMPLEADO porque representa un elemento que necesitamos administrar.
-
-### Paso 2. Identificar los atributos
-
-| Atributo | Descripción |
-|---|---|
-| id_empleado | Identificador interno |
-| documento | Documento de identidad |
-| nombre | Nombre del empleado |
-| apellido | Apellido del empleado |
-| correo | Correo electrónico |
-| telefono | Número telefónico |
-| fecha_nacimiento | Fecha de nacimiento |
-| salario | Salario del empleado |
-| activo | Estado del empleado |
-
-### Paso 3. Identificar las claves
-
-- id_empleado: clave primaria.
-- documento: clave candidata y alternativa, si es único.
-- correo: clave candidata y alternativa, si es único y obligatorio.
-
-### Paso 4. Definir los dominios y restricciones
-
-- nombre: texto obligatorio.
-- documento: texto obligatorio y único.
-- salario: número decimal no negativo.
-- fecha_nacimiento: fecha válida.
-- activo: valor booleano.
-
-### Paso 5. Crear la tabla
-
 ```sql
-CREATE TABLE empleado (
-    id_empleado BIGINT GENERATED ALWAYS AS IDENTITY,
-    documento VARCHAR(30) NOT NULL,
-    nombre VARCHAR(100) NOT NULL,
-    apellido VARCHAR(100) NOT NULL,
-    correo VARCHAR(150),
-    telefono VARCHAR(20),
-    fecha_nacimiento DATE,
-    salario NUMERIC(12,2),
-    activo BOOLEAN NOT NULL DEFAULT TRUE,
-
-    CONSTRAINT pk_empleado
-        PRIMARY KEY (id_empleado),
-
-    CONSTRAINT uq_empleado_documento
-        UNIQUE (documento),
-
-    CONSTRAINT chk_empleado_salario
-        CHECK (salario IS NULL OR salario >= 0)
+-- Oracle Database (columna virtual)
+CREATE TABLE factura (
+    id_factura   NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    cantidad     NUMBER(10,2) NOT NULL,
+    precio_unit  NUMBER(10,2) NOT NULL,
+    total        NUMBER(10,2) GENERATED ALWAYS AS (cantidad * precio_unit)
 );
 ```
 
-### Paso 6. Insertar registros
+En ambos casos, `total` es un atributo derivado (sección 3.2) que el propio motor calcula automáticamente a partir de `cantidad` y `precio_unit`, sin que la aplicación pueda asignarle directamente un valor inconsistente con esas dos columnas base.
+
+### 6.5. Consultar el catálogo del motor para reconocer entidades y atributos ya existentes
 
 ```sql
-INSERT INTO empleado (
-    documento,
-    nombre,
-    apellido,
-    correo,
-    telefono,
-    fecha_nacimiento,
-    salario
-)
-VALUES
-(
-    '123456789',
-    'Carlos',
-    'Pérez',
-    'carlos@email.com',
-    '3001111111',
-    '1990-05-10',
-    3500000
-),
-(
-    '987654321',
-    'María',
-    'Gómez',
-    'maria@email.com',
-    '3012222222',
-    '1995-08-15',
-    4200000
-);
-```
-
-### Paso 7. Consultar los registros
-
-```sql
-SELECT *
-FROM empleado;
-```
-
-### Paso 8. Consultar la estructura de la tabla
-
-En PostgreSQL puedes consultar las columnas y sus tipos de datos mediante:
-
-```sql
-SELECT
-    column_name,
-    data_type,
-    character_maximum_length,
-    is_nullable
+-- PostgreSQL
+SELECT column_name, data_type, is_nullable
 FROM information_schema.columns
-WHERE table_schema = 'public'
-  AND table_name = 'empleado'
+WHERE table_schema = 'public' AND table_name = 'empleado'
 ORDER BY ordinal_position;
 ```
 
-Así puedes comprobar cómo los atributos del diseño se convirtieron en columnas físicas.
+```sql
+-- Oracle Database
+SELECT column_name, data_type, nullable
+FROM user_tab_columns
+WHERE table_name = 'EMPLEADO'
+ORDER BY column_id;
+```
+
+Ambas consultas permiten al DBA reconstruir, a partir del catálogo del motor, qué atributos (columnas) componen una entidad (tabla) ya existente, sin depender de documentación externa que pueda estar desactualizada.
 
 ---
 
-# 11. Buenas prácticas de diseño para un DBA
+## 7. Enfoque profesional DBA
 
-El diseño correcto de entidades y atributos es importante para mantener bases de datos consistentes, comprensibles y fáciles de mantener.
-
-## 11.1 Utilizar nombres claros
-
-Evitar nombres ambiguos como:
-
-- dato1.
-- campo2.
-- valor.
-- info.
-
-Preferir:
-
-- fecha_nacimiento.
-- numero_documento.
-- salario.
-- estado_pedido.
-
-## 11.2 Evitar almacenar varios datos en una sola columna
-
-Diseño problemático:
-
-| id_cliente | telefonos |
-|---|---|
-| 1 | 3001111111, 3012222222 |
-
-Mejor diseño:
-
-CLIENTE:
-
-| id_cliente | nombre |
-|---|---|
-| 1 | Carlos |
-
-TELEFONO_CLIENTE:
-
-| id_telefono | id_cliente | telefono |
-|---|---|---|
-| 1 | 1 | 3001111111 |
-| 2 | 1 | 3012222222 |
-
-## 11.3 Evitar atributos redundantes
-
-No almacenar información que puede calcularse fácilmente, salvo que exista una razón de negocio o técnica.
-
-Ejemplo:
-
-Almacenar fecha_nacimiento y edad puede generar inconsistencias porque la edad cambia con el tiempo.
-
-## 11.4 Elegir correctamente la clave primaria
-
-Una clave primaria debe ser estable, única y no nula.
-
-No se recomienda utilizar atributos que pueden cambiar con frecuencia como identificadores principales sin analizar sus consecuencias.
-
-## 11.5 Definir correctamente la obligatoriedad
-
-Utilizar NOT NULL cuando el dato sea obligatorio.
-
-Permitir NULL cuando realmente exista una ausencia de información válida.
-
-No confundir NULL con cero, cadena vacía o falso.
-
-## 11.6 Utilizar tipos de datos adecuados
-
-No utilizar VARCHAR para absolutamente todo.
-
-Elegir tipos que representen correctamente la naturaleza de cada dato.
-
-## 11.7 Comprender las reglas del negocio
-
-Antes de crear una entidad o atributo, debemos comprender qué necesita el sistema.
-
-Por ejemplo:
-
-- ¿Un empleado puede tener varios teléfonos?
-- ¿Un cliente puede tener varios correos?
-- ¿Un producto puede pertenecer a más de una categoría?
-- ¿El salario es obligatorio?
-- ¿La fecha de nacimiento puede ser desconocida?
-
-Las respuestas determinan el diseño.
+- **Reconocer el modelo conceptual detrás de un esquema físico**: dado un conjunto de tablas sin documentación, el DBA debe poder identificar qué representa cada tabla como entidad, qué columnas son atributos clave, cuáles son derivados mal implementados (almacenados sin control de consistencia), y cuáles reflejan atributos multivaluados resueltos correctamente o, por el contrario, "aplanados" incorrectamente en una sola columna.
+- **Cuestionar decisiones de "entidad vs. atributo" durante el diseño**: cuando un elemento se modela como atributo simple pero el negocio ya muestra señales de necesitar administrarlo con reglas propias (estados, descripciones, relaciones), el DBA debe poder anticipar que convertirlo más adelante en una entidad independiente implicará un cambio estructural más costoso que diseñarlo correctamente desde el inicio.
+- **Elegir mecanismos de control de dominio apropiados al motor administrado**: aprovechar `CREATE DOMAIN` en PostgreSQL cuando una misma regla de valores se repetirá en varias tablas; en Oracle Database, evaluar si conviene centralizar esa regla mediante otros mecanismos (subtipos PL/SQL, tablas de referencia) en lugar de duplicar la misma restricción `CHECK` sin control en cada tabla.
+- **Decidir con criterio entre calcular en consulta y usar una columna generada/virtual**: una columna generada añade consistencia garantizada por el motor, pero también una dependencia de la versión del motor que la soporta y, en el caso de las columnas almacenadas, un costo de espacio adicional; el DBA debe evaluar ese compromiso según la frecuencia de consulta y el costo real de recalcular el valor en cada lectura.
+- **Vigilar la selección de tipos de datos en diseños nuevos y migrados**: elegir un tipo de dato inadecuado (por ejemplo, un número para almacenar un teléfono, o un texto libre sin restricción para un estado que debería tener un dominio acotado) genera problemas de validación, de rendimiento y de calidad de datos que se detectan, con frecuencia, solo después de que el sistema ya está en producción.
+- **Aplicar la regla de integridad de entidad sin excepciones**: verificar que toda tabla nueva (y, al auditar tablas heredadas, toda tabla existente) tenga definida una clave primaria válida es una de las revisiones más básicas, y a la vez más frecuentemente descuidadas, en el diseño de bases de datos empresariales.
+- **Distinguir claramente `NULL` de otros valores "vacíos" al definir obligatoriedad**: el DBA debe evaluar, para cada atributo, si el negocio realmente permite la ausencia de información (lo que justifica `NULL`) o si lo que se necesita es, en cambio, un valor por defecto definido (`DEFAULT`) para los casos en que el dato aún no se ha capturado.
 
 ---
 
-# 12. Errores comunes en el diseño
+## 8. Consideraciones técnicas
 
-| Error | Problema que puede ocasionar |
-|---|---|
-| Confundir entidades con atributos | Estructura incorrecta |
-| No definir identificadores | Dificultad para identificar registros |
-| Almacenar listas en una columna | Dificultad para consultar y mantener datos |
-| Utilizar tipos de datos incorrectos | Errores de validación y almacenamiento |
-| Duplicar información | Inconsistencias |
-| No definir restricciones | Datos inválidos |
-| Usar nombres ambiguos | Dificultad de mantenimiento |
-| Almacenar valores derivados sin control | Datos desactualizados |
-| Permitir NULL sin justificación | Información incompleta |
+- **La clasificación de un atributo no es siempre permanente**: un atributo que hoy es monovalorado (por ejemplo, un único correo electrónico por cliente) puede convertirse, por un cambio en las reglas del negocio, en multivaluado (varios correos por cliente); el diseño debe poder evolucionar sin obligar a una reescritura completa del modelo, lo que refuerza la importancia de modelar desde el inicio con atención a este tipo de señales.
+- **Los atributos derivados almacenados sin control generan deuda de datos**: si se decide almacenar un valor derivado (por ejemplo, por razones de rendimiento) sin usar una columna generada ni un mecanismo equivalente que garantice su recomputación, la responsabilidad de mantenerlo sincronizado recae en la aplicación o en procesos adicionales, con el riesgo de que, tarde o temprano, quede desactualizado respecto de los datos que debería reflejar.
+- **No todas las capacidades de columnas generadas/virtuales están disponibles en todas las versiones**: las columnas generadas almacenadas de PostgreSQL requieren la versión 12 o superior; las columnas virtuales de Oracle existen desde versiones anteriores, pero sus capacidades (por ejemplo, su indexación) pueden variar según la versión administrada.
+- **La ausencia de `CREATE DOMAIN` en Oracle no es una limitación menor en diseños con muchas reglas de dominio repetidas**: en migraciones entre motores, este es un punto concreto donde el diseño lógico (el dominio como concepto) debe reimplementarse de forma distinta según el motor destino, sin asumir una traducción automática uno a uno.
+- **Confundir entidad con atributo en el diseño inicial tiene un costo de corrección creciente con el tiempo**: cuanto más tiempo lleve un sistema en producción con un atributo que debería haber sido una entidad independiente, más aplicaciones, consultas e integraciones dependerán de la estructura incorrecta, incrementando el costo y el riesgo de corregirla.
+- **Los tipos de datos "aparentemente equivalentes" entre motores no siempre comparten límites y comportamiento exactos** (sección 5.4): por ejemplo, `DATE` en Oracle incluye una componente horaria que `DATE` en PostgreSQL no tiene; dar por sentada una equivalencia sin verificarla puede introducir errores sutiles en una migración.
 
 ---
 
-# 13. Importancia de las entidades y atributos para un DBA
+## 9. Resumen conceptual
 
-Un DBA debe comprender profundamente la estructura de los datos porque sus decisiones afectan directamente la administración de la base de datos.
-
-### 13.1 Administración de estructuras
-
-El DBA necesita comprender las entidades y sus atributos para crear, modificar y eliminar tablas y columnas correctamente.
-
-### 13.2 Integridad de datos
-
-Debe establecer restricciones para garantizar que la información almacenada cumpla las reglas del negocio.
-
-### 13.3 Rendimiento
-
-Una mala definición de atributos puede ocasionar problemas en las consultas.
-
-Por ejemplo:
-
-- Tipos de datos inadecuados.
-- Columnas innecesariamente grandes.
-- Información duplicada.
-- Falta de identificadores adecuados.
-
-### 13.4 Seguridad
-
-Algunos atributos pueden contener información sensible, como documentos, correos o datos personales.
-
-El DBA debe comprender qué información se almacena y aplicar las políticas de acceso y protección correspondientes.
-
-### 13.5 Mantenimiento y evolución
-
-Cuando un sistema cambia, pueden necesitarse nuevos atributos o entidades.
-
-El DBA debe evaluar cómo esos cambios afectan las estructuras existentes, las aplicaciones y los datos.
+- Una **entidad** representa un concepto del negocio sobre el que se almacena información con varias instancias; un **atributo** representa una característica concreta de esa entidad. Decidir si un elemento es entidad o atributo depende de los requisitos reales del negocio, no de una regla universal.
+- Los atributos se clasifican según su **divisibilidad** (simple/compuesto), su **cardinalidad de valores** (monovalorado/multivaluado), su **forma de obtención** (almacenado/derivado) y su **función** (clave, obligatorio, opcional).
+- El **dominio** de un atributo (los valores que legítimamente puede tomar) es un concepto distinto del tipo de dato, y se controla mediante tipos de dato, restricciones `CHECK`, y, en PostgreSQL, mediante dominios reutilizables (`CREATE DOMAIN`), capacidad sin equivalente directo en Oracle Database.
+- La **regla de integridad de entidad** exige que toda tabla tenga una clave primaria válida, sin componentes nulos; el valor `NULL` representa ausencia de información y participa en una lógica de tres valores que exige operadores específicos (`IS NULL`) para evaluarlo correctamente.
+- Un atributo derivado puede resolverse calculándolo en cada consulta, o mediante una **columna generada** (PostgreSQL, `GENERATED ALWAYS AS (...) STORED`) o **columna virtual** (Oracle Database, `GENERATED ALWAYS AS (...)`), que garantizan su consistencia automática con las columnas de las que depende.
+- Las equivalencias de tipos de datos entre PostgreSQL y Oracle Database son una guía conceptual, no una garantía de comportamiento idéntico; cada motor tiene su propio catálogo de tipos y su propio diccionario de datos (`information_schema` frente a las vistas `USER_TAB_COLUMNS`/`ALL_TAB_COLUMNS`) para consultar la estructura física real de sus entidades.
 
 ---
 
+## Referencias y documentación oficial
 
-#  Resumen general
-
-| Concepto | Definición |
-|---|---|
-| Entidad | Elemento sobre el cual se almacena información |
-| Instancia | Elemento individual de una entidad |
-| Entidad fuerte | Puede identificarse independientemente |
-| Entidad débil | Depende de otra entidad para identificarse |
-| Entidad asociativa | Representa una asociación entre entidades |
-| Atributo | Característica de una entidad |
-| Atributo simple | No se divide en componentes para el sistema |
-| Atributo compuesto | Puede dividirse en componentes |
-| Atributo monovalorado | Tiene un único valor por instancia |
-| Atributo multivaluado | Puede tener varios valores por instancia |
-| Atributo derivado | Puede calcularse a partir de otros datos |
-| Atributo clave | Permite identificar una instancia |
-| Dominio | Valores permitidos para un atributo |
-| Clave primaria | Identificador único seleccionado para la tabla |
-| Clave candidata | Identificador único potencial |
-| Clave alternativa | Clave candidata no seleccionada como primaria |
-| Clave compuesta | Clave formada por varios atributos |
-| Clave sustituta | Identificador artificial |
-
-## Idea fundamental para recordar
-
-Una entidad representa qué elemento queremos almacenar en una base de datos, mientras que los atributos representan qué información necesitamos conocer sobre ese elemento.
-
-Por ejemplo:
-
-- ENTIDAD: EMPLEADO.
-- ATRIBUTOS: identificación, nombre, apellido, salario y fecha de contratación.
-- INSTANCIA: Carlos Pérez, empleado con identificación 1001.
-
-El diseño correcto de entidades y atributos es la base para construir tablas bien estructuradas, establecer restricciones y mantener la integridad de los datos.
-
----
-
-**Meta final:** Poder identificar y diseñar correctamente las entidades y atributos de un sistema antes de comenzar a crear sus tablas en PostgreSQL.
+- PostgreSQL — [Domain Types](https://www.postgresql.org/docs/current/domains.html)
+- PostgreSQL — [Generated Columns](https://www.postgresql.org/docs/current/ddl-generated-columns.html)
+- PostgreSQL — [The Information Schema](https://www.postgresql.org/docs/current/information-schema.html)
+- PostgreSQL — [Data Types](https://www.postgresql.org/docs/current/datatype.html)
+- Oracle Database — [SQL Language Reference — Data Types](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/)
+- Oracle Database — [Database Concepts — Virtual Columns](https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/)
+- Oracle Database — [Static Data Dictionary Views (USER_TAB_COLUMNS)](https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/)

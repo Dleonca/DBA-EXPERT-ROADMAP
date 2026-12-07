@@ -1,727 +1,122 @@
-# Día 3: Relaciones y cardinalidad en bases de datos
----
+# Cardinalidad y Relaciones
 
-# 1. Objetivos de aprendizaje
-- Comprender qué es una relación entre entidades.
-- Identificar los diferentes tipos de relaciones.
-- Comprender las cardinalidades 1:1, 1:N y N:M.
-- Diferenciar cardinalidad de participación y opcionalidad.
-- Comprender la cardinalidad mínima y máxima.
-- Identificar relaciones obligatorias y opcionales.
-- Comprender las relaciones recursivas.
-- Identificar relaciones binarias, ternarias y de mayor grado.
-- Transformar relaciones ER en estructuras relacionales.
-- Comprender dónde colocar las claves foráneas.
-- Implementar relaciones utilizando PostgreSQL.
-- Comprender cómo las relaciones afectan la integridad referencial.
+> **Módulo:** Cardinalidad y Relaciones
+> **Tema:** Cardinalidad y relaciones entre entidades
 
 ---
 
-# 2. ¿Qué es una relación?
+## 1. Introducción
 
-Una relación (Relationship) representa una asociación entre dos o más entidades dentro de una base de datos.
+Una **relación** representa una asociación entre dos o más entidades dentro de un modelo de datos: un `CLIENTE` **realiza** `PEDIDOS`, un `EMPLEADO` **trabaja en** un `DEPARTAMENTO`, un `ESTUDIANTE` **se matricula en** un `CURSO`. La **cardinalidad** precisa esa asociación respondiendo a una pregunta muy concreta: *¿cuántas instancias de una entidad pueden relacionarse con instancias de otra?*
 
-Permite establecer cómo se conectan los elementos que almacenamos.
+Estos dos conceptos, introducidos de forma general en el tema **Modelo ER**, merecen un desarrollo propio porque son, en la práctica, la decisión de diseño que **más directamente determina la estructura física** de una base de datos relacional: una relación `1:N` se traduce en una columna de clave foránea; una relación `N:M` exige crear una tabla completa que no existiría si la cardinalidad fuera distinta. Equivocar la cardinalidad de una relación no es un detalle menor de nomenclatura: implica, literalmente, diseñar una estructura de tablas distinta de la que el negocio necesita.
 
-Por ejemplo, en un sistema de ventas tenemos las siguientes entidades:
+Para un DBA, dominar la cardinalidad y las relaciones es indispensable por dos razones prácticas. Primero, porque **toda clave foránea en una base de datos existente es la materialización de una cardinalidad que alguien decidió en el diseño**, y el DBA debe poder leerla correctamente para entender cómo se comportará el sistema ante inserciones, actualizaciones y eliminaciones. Segundo, porque las decisiones asociadas a una relación —dónde colocar la clave foránea, qué acción tomar ante un `DELETE` del lado "padre", si la relación es obligatoria u opcional— tienen consecuencias operativas directas sobre la integridad, el rendimiento y el comportamiento del sistema en producción.
 
-- CLIENTE.
-- PEDIDO.
-- PRODUCTO.
+---
 
-Necesitamos representar situaciones como:
+## 2. Fundamentos y conceptos
 
-- Un cliente realiza pedidos.
-- Un pedido contiene productos.
-- Un producto pertenece a una categoría.
+### 2.1. Los tres tipos de cardinalidad
 
-Estas asociaciones son relaciones.
-
-### Ejemplo
-
-```text
-CLIENTE -------- REALIZA -------- PEDIDO
-```
-
-En este ejemplo:
-
-- CLIENTE es una entidad.
-- PEDIDO es otra entidad.
-- REALIZA es la relación entre ambas.
-
-La relación indica que un cliente puede realizar pedidos.
-
-## 2.1 ¿Para qué sirven las relaciones?
-
-Las relaciones permiten:
-
-1. Conectar información almacenada en diferentes tablas.
-2. Evitar duplicar información innecesariamente.
-3. Representar las reglas del negocio.
-4. Mantener la integridad referencial.
-5. Consultar información relacionada.
-6. Representar cómo funciona realmente un sistema.
-
-## 2.2 Ejemplo de una relación en una base de datos
-
-Tenemos dos tablas:
-
-**CLIENTE**
-
-| id_cliente | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | María |
-
-**PEDIDO**
-
-| id_pedido | id_cliente | total |
+| Cardinalidad | Definición | Ejemplo |
 |---|---|---|
-| 100 | 1 | 150000 |
-| 101 | 1 | 80000 |
-| 102 | 2 | 200000 |
+| **Uno a uno (1:1)** | Una instancia de A se relaciona con, como máximo, una instancia de B, y viceversa. | `PERSONA` — `PASAPORTE` |
+| **Uno a muchos (1:N)** | Una instancia de A puede relacionarse con muchas instancias de B; cada instancia de B se relaciona con una sola instancia de A. | `CLIENTE` — `PEDIDO` |
+| **Muchos a muchos (N:M)** | Una instancia de A puede relacionarse con muchas instancias de B, y viceversa. | `ESTUDIANTE` — `CURSO` |
 
-La columna `id_cliente` de PEDIDO permite relacionar ambas tablas.
+La relación **1:N** es, con gran diferencia, la más frecuente en los sistemas transaccionales de negocio; la **N:M** es común pero siempre requiere una estructura adicional (sección 3.3); la **1:1** es la menos frecuente, y con frecuencia su necesidad real debe cuestionarse (sección 8).
 
-La relación se establece mediante una clave foránea.
+### 2.2. Grado de una relación: cuántas entidades participan
 
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100)
-);
+Además de la cardinalidad (cuántas *instancias* participan), una relación se clasifica según cuántas **entidades distintas** intervienen en ella, lo que se denomina su **grado**:
 
-CREATE TABLE pedido (
-    id_pedido INT PRIMARY KEY,
-    id_cliente INT NOT NULL,
-    total NUMERIC(12,2),
+| Grado | Nombre | Entidades participantes | Ejemplo |
+|---|---|---|---|
+| 1 | **Unaria (o recursiva)** | Una sola entidad, relacionada consigo misma. | `EMPLEADO` supervisa a `EMPLEADO` |
+| 2 | **Binaria** | Dos entidades distintas. | `CLIENTE` — `PEDIDO` |
+| 3 | **Ternaria** | Tres entidades distintas. | `PROVEEDOR` — `PRODUCTO` — `PROYECTO` |
 
-    CONSTRAINT fk_pedido_cliente
-        FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
-);
-```
+La inmensa mayoría de las relaciones en un sistema de negocio son **binarias**. Las relaciones **unarias** (recursivas) y **ternarias** son menos frecuentes, pero aparecen con suficiente regularidad como para que un DBA deba reconocerlas y saber transformarlas correctamente (secciones 3.4 y 3.5).
 
-La relación existe porque PEDIDO contiene una clave foránea que referencia a CLIENTE.
+### 2.3. Participación: cardinalidad mínima y máxima
 
----
-
-# 3. ¿Qué es la cardinalidad?
-
-La cardinalidad indica cuántas instancias de una entidad pueden relacionarse con instancias de otra entidad.
-
-En términos sencillos, permite responder:
-
-**¿Cuántos registros de una tabla pueden estar relacionados con los registros de otra tabla?**
-
-Existen tres tipos principales de cardinalidad:
-
-1. Uno a uno (1:1).
-2. Uno a muchos (1:N).
-3. Muchos a muchos (N:M).
-
-Estos tres tipos son fundamentales para el diseño de bases de datos relacionales.
-
----
-
-# 4. Relación uno a uno (1:1)
-
-Una relación uno a uno ocurre cuando una instancia de una entidad puede relacionarse con una sola instancia de otra entidad y viceversa.
-
-Es decir:
-
-- Un registro de A se relaciona con un registro de B.
-- Un registro de B se relaciona con un registro de A.
-
-### Ejemplo: PERSONA y PASAPORTE
-
-Una persona puede tener asignado un pasaporte dentro de las reglas de este sistema.
-
-Cada pasaporte pertenece a una sola persona.
-
-```text
-PERSONA  1 -------- 1  PASAPORTE
-```
-
-### Representación mediante tablas
-
-**PERSONA**
-
-| id_persona | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | María |
-
-**PASAPORTE**
-
-| id_pasaporte | numero_pasaporte | id_persona |
-|---|---|---|
-| 10 | AB123456 | 1 |
-| 11 | CD789012 | 2 |
-
-La columna `id_persona` permite relacionar PASAPORTE con PERSONA.
-
-### Implementación en PostgreSQL
-
-```sql
-CREATE TABLE persona (
-    id_persona INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE pasaporte (
-    id_pasaporte INT PRIMARY KEY,
-    numero_pasaporte VARCHAR(30) UNIQUE NOT NULL,
-    id_persona INT UNIQUE NOT NULL,
-
-    CONSTRAINT fk_pasaporte_persona
-        FOREIGN KEY (id_persona)
-        REFERENCES persona(id_persona)
-);
-```
-
-Observa algo importante:
-
-La columna `id_persona` tiene dos restricciones:
-
-- FOREIGN KEY: garantiza que la persona exista.
-- UNIQUE: impide que una persona tenga más de un registro de pasaporte en esta tabla.
-
-Por lo tanto, la relación es 1:1.
-
-### ¿Dónde se coloca la clave foránea?
-
-En una relación 1:1, la clave foránea puede colocarse en cualquiera de las dos tablas, pero la decisión depende de:
-
-- La obligatoriedad de la relación.
-- La dependencia entre las entidades.
-- La lógica del negocio.
-- La necesidad de separar información.
-
-Normalmente se coloca en la tabla que depende de la otra o cuya existencia está condicionada por la primera.
-
-### ¿Cuándo se utiliza una relación 1:1?
-
-Algunos ejemplos:
-
-- EMPLEADO — CREDENCIAL.
-- PERSONA — PERFIL.
-- USUARIO — CONFIGURACION.
-- VEHICULO — DOCUMENTACION.
-
-No todos estos casos necesariamente requieren dos tablas. A veces conviene mantener la información en una sola tabla. La separación debe tener una justificación funcional o técnica.
-
----
-
-# 5. Relación uno a muchos (1:N)
-
-Una relación uno a muchos ocurre cuando una instancia de una entidad puede relacionarse con varias instancias de otra entidad.
-
-Sin embargo, cada instancia de la segunda entidad se relaciona con una sola instancia de la primera.
-
-### Ejemplo: CLIENTE y PEDIDO
-
-Un cliente puede realizar varios pedidos.
-
-Pero cada pedido pertenece a un solo cliente.
-
-```text
-CLIENTE  1 -------- N  PEDIDO
-```
-
-### Representación mediante tablas
-
-**CLIENTE**
-
-| id_cliente | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | María |
-
-**PEDIDO**
-
-| id_pedido | id_cliente | total |
-|---|---|---|
-| 100 | 1 | 150000 |
-| 101 | 1 | 80000 |
-| 102 | 1 | 50000 |
-| 103 | 2 | 200000 |
-
-Observa que el cliente con identificador 1 aparece en varios pedidos.
-
-Esto demuestra que un cliente puede tener muchos pedidos.
-
-### Implementación en PostgreSQL
-
-```sql
-CREATE TABLE cliente (
-    id_cliente INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE pedido (
-    id_pedido INT PRIMARY KEY,
-    fecha_pedido DATE NOT NULL,
-    total NUMERIC(12,2),
-    id_cliente INT NOT NULL,
-
-    CONSTRAINT fk_pedido_cliente
-        FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
-);
-```
-
-La clave foránea se encuentra en PEDIDO.
-
-¿Por qué?
-
-Porque varios pedidos pueden pertenecer al mismo cliente.
-
-La clave primaria de CLIENTE se copia como clave foránea en PEDIDO.
-
-### Regla fundamental
-
-**En una relación 1:N, la clave foránea normalmente se coloca en el lado N.**
-
-### Otros ejemplos
-
-| Entidad 1 | Entidad N | Relación |
-|---|---|---|
-| Departamento | Empleado | Un departamento tiene varios empleados |
-| Cliente | Pedido | Un cliente realiza varios pedidos |
-| Categoría | Producto | Una categoría agrupa varios productos |
-| País | Ciudad | Un país tiene varias ciudades |
-| Autor | Libro | Un autor puede escribir varios libros, si cada libro tiene un solo autor |
-
----
-
-# 6. Relación muchos a muchos (N:M)
-
-Una relación muchos a muchos ocurre cuando varias instancias de una entidad pueden relacionarse con varias instancias de otra entidad.
-
-### Ejemplo: ESTUDIANTE y CURSO
-
-Un estudiante puede inscribirse en varios cursos.
-
-Un curso puede tener varios estudiantes.
-
-```text
-ESTUDIANTE  N -------- M  CURSO
-```
-
-### ¿Por qué no podemos implementarla directamente?
-
-En una base de datos relacional tradicional no representamos directamente una relación N:M mediante una única clave foránea.
-
-Necesitamos crear una tabla intermedia.
-
-Esta tabla permite dividir la relación N:M en dos relaciones 1:N.
-
-### Solución: entidad asociativa
-
-Creamos una entidad llamada MATRICULA.
-
-```text
-ESTUDIANTE  1 -------- N  MATRICULA
-                              |
-                              |
-                              N
-                              |
-                              1
-                            CURSO
-```
-
-Ahora tenemos:
-
-- Un estudiante puede tener muchas matrículas.
-- Un curso puede tener muchas matrículas.
-- Cada matrícula pertenece a un estudiante.
-- Cada matrícula pertenece a un curso.
-
-### Representación mediante tablas
-
-**ESTUDIANTE**
-
-| id_estudiante | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | María |
-
-**CURSO**
-
-| id_curso | nombre |
-|---|---|
-| 10 | Bases de datos |
-| 11 | Programación |
-
-**MATRICULA**
-
-| id_estudiante | id_curso | fecha |
-|---|---|---|
-| 1 | 10 | 2026-01-10 |
-| 1 | 11 | 2026-01-15 |
-| 2 | 10 | 2026-01-12 |
-
-La tabla MATRICULA conecta ambas entidades.
-
-### Implementación en PostgreSQL
-
-```sql
-CREATE TABLE estudiante (
-    id_estudiante INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE curso (
-    id_curso INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE matricula (
-    id_estudiante INT NOT NULL,
-    id_curso INT NOT NULL,
-    fecha_matricula DATE NOT NULL,
-
-    PRIMARY KEY (id_estudiante, id_curso),
-
-    CONSTRAINT fk_matricula_estudiante
-        FOREIGN KEY (id_estudiante)
-        REFERENCES estudiante(id_estudiante),
-
-    CONSTRAINT fk_matricula_curso
-        FOREIGN KEY (id_curso)
-        REFERENCES curso(id_curso)
-);
-```
-
-Observa que MATRICULA utiliza una clave primaria compuesta:
-
-```sql
-PRIMARY KEY (id_estudiante, id_curso)
-```
-
-Esto evita que un mismo estudiante tenga más de una matrícula para el mismo curso dentro de este diseño.
-
-### ¿Cuándo se utiliza una relación N:M?
-
-Algunos ejemplos:
-
-- Estudiante — Curso.
-- Empleado — Proyecto.
-- Producto — Pedido.
-- Autor — Libro.
-- Médico — Paciente, si se modela el historial de atenciones mediante otra entidad.
-
-**Importante:** La tabla intermedia puede tener atributos propios, como fecha, cantidad, estado o precio.
-
----
-
-# 7. Comparación de las tres cardinalidades
-
-| Cardinalidad | Significado | Implementación habitual |
-|---|---|---|
-| 1:1 | Un registro se relaciona con uno | FK + UNIQUE |
-| 1:N | Un registro se relaciona con muchos | FK en el lado N |
-| N:M | Muchos registros se relacionan con muchos | Tabla intermedia |
-
-### Resumen visual
-
-```text
-UNO A UNO
-
-A  1 -------- 1  B
-
-
-UNO A MUCHOS
-
-A  1 -------- N  B
-
-
-MUCHOS A MUCHOS
-
-A  N -------- M  B
-```
-
----
-
-# 8. Cardinalidad mínima y máxima
-
-Hasta ahora hemos estudiado cuántos registros pueden relacionarse.
-
-Pero existe otro concepto importante: la cardinalidad mínima y máxima.
-
-Esta permite definir:
-
-- Si una relación es obligatoria.
-- Si una relación es opcional.
-- Cuántas asociaciones como mínimo y máximo puede tener una instancia.
-
-Por ejemplo:
-
-Un cliente puede realizar cero o muchos pedidos.
-
-Un pedido debe pertenecer obligatoriamente a un cliente.
-
-Se representa así:
-
-```text
-CLIENTE (0,N) -------- (1,1) PEDIDO
-```
-
-Interpretación:
-
-**CLIENTE (0,N)**
-
-- Mínimo: 0 pedidos.
-- Máximo: muchos pedidos.
-
-**PEDIDO (1,1)**
-
-- Mínimo: 1 cliente.
-- Máximo: 1 cliente.
-
-### Valores habituales
+La cardinalidad indica **cuántas** asociaciones son posibles; la **participación** (u opcionalidad) indica si esa asociación es **obligatoria** para cada instancia. Formalmente, se expresa como un par **(mínimo, máximo)** por cada lado de la relación:
 
 | Notación | Significado |
 |---|---|
-| (0,1) | Cero o una relación |
-| (1,1) | Exactamente una relación |
-| (0,N) | Cero o muchas relaciones |
-| (1,N) | Una o muchas relaciones |
+| `(0,1)` | Cero o una asociación (opcional, como máximo una). |
+| `(1,1)` | Exactamente una asociación (obligatoria). |
+| `(0,N)` | Cero o muchas asociaciones (opcional, sin límite superior). |
+| `(1,N)` | Una o muchas asociaciones (obligatoria, al menos una). |
 
-### Ejemplo 1: Cliente y pedido
-
-Un cliente puede existir sin realizar pedidos.
-
-Por eso su participación es opcional.
-
-Un pedido debe tener un cliente.
-
-Por eso su participación es obligatoria.
+**Ejemplo**: un cliente puede existir sin haber realizado ningún pedido, pero un pedido no puede existir sin un cliente:
 
 ```text
 CLIENTE (0,N) -------- (1,1) PEDIDO
 ```
 
-### Ejemplo 2: Departamento y empleado
+Esta distinción explica por qué dos relaciones con la **misma cardinalidad** (ambas `1:N`) pueden traducirse en restricciones físicas distintas: la cardinalidad por sí sola no dice si la columna de clave foránea debe ser `NOT NULL`; eso depende de la **participación mínima** del lado que contiene esa clave foránea.
 
-Supongamos que un departamento puede existir sin empleados, pero cada empleado debe pertenecer a un departamento.
+---
 
-```text
-DEPARTAMENTO (0,N) -------- (1,1) EMPLEADO
-```
+## 3. Arquitectura y componentes
 
-### Ejemplo 3: Persona y pasaporte
+### 3.1. Relación uno a uno (1:1): dónde colocar la clave foránea
 
-Supongamos que una persona puede no tener pasaporte, pero un pasaporte debe pertenecer a una persona.
+En una relación 1:1, la clave foránea puede colocarse, en principio, en cualquiera de las dos tablas, pero esa elección no es arbitraria: debe guiarse por la **dependencia de existencia** y la **opcionalidad** de cada lado.
 
 ```text
 PERSONA (0,1) -------- (1,1) PASAPORTE
 ```
 
-Esta distinción es importante porque una relación puede ser 1:1 y, al mismo tiempo, tener participación opcional de uno de sus lados.
+Si una persona puede existir sin pasaporte, pero un pasaporte no puede existir sin una persona, la clave foránea debe colocarse en el lado que depende del otro para existir (`PASAPORTE`, que referencia a `PERSONA`), y se complementa con una restricción `UNIQUE` sobre esa columna para impedir que una misma persona se asocie con más de un pasaporte, convirtiendo así una relación que de otro modo sería `1:N` en una estrictamente `1:1`.
 
----
+Antes de modelar una relación como 1:1, conviene preguntarse si realmente se justifica **separar la información en dos tablas**: si ambos lados son siempre obligatorios `(1,1)` y no existe una razón funcional o de seguridad para separarlos (por ejemplo, aislar datos sensibles en una tabla con permisos distintos, o separar atributos consultados con muy distinta frecuencia), con frecuencia es más simple y eficiente fusionar ambas entidades en una sola tabla.
 
-# 9. Diferencia entre cardinalidad y participación
-
-Son conceptos relacionados, pero no significan exactamente lo mismo.
-
-**Cardinalidad:** indica cuántas instancias pueden relacionarse.
-
-**Participación:** indica si una instancia está obligada a participar en la relación.
-
-Ejemplo:
-
-Un cliente puede tener muchos pedidos.
-
-La cardinalidad máxima es muchos.
-
-Pero puede existir un cliente que todavía no tenga pedidos.
-
-La participación mínima es cero.
-
-Por eso:
+### 3.2. Relación uno a muchos (1:N): la regla de ubicación de la clave foránea
 
 ```text
 CLIENTE (0,N) -------- (1,1) PEDIDO
 ```
 
-### Comparación
+**Regla fundamental**: en una relación 1:N, la clave primaria del lado "uno" se incorpora como clave foránea en la tabla del lado "muchos". La razón estructural es simple: una columna solo puede almacenar un valor por fila, por lo que únicamente el lado que se asocia con **una sola** instancia del otro lado (el lado "muchos", donde cada fila pertenece a un solo "uno") puede representar la relación mediante una columna de clave foránea.
 
-| Concepto | Pregunta que responde |
-|---|---|
-| Cardinalidad | ¿Cuántos registros pueden relacionarse? |
-| Participación | ¿Es obligatorio que exista la relación? |
-| Cardinalidad mínima | ¿Cuál es el mínimo de relaciones permitidas? |
-| Cardinalidad máxima | ¿Cuál es el máximo de relaciones permitidas? |
+### 3.3. Relación muchos a muchos (N:M): la entidad asociativa
 
----
+Una relación N:M **no puede representarse directamente** mediante una clave foránea simple en ninguna de las dos tablas originales, porque ninguna columna puede almacenar, de forma atómica, múltiples referencias hacia la otra entidad. Se resuelve descomponiendo la relación N:M en **dos relaciones 1:N**, mediante una **entidad asociativa** (tabla intermedia):
 
-# 10. Relaciones obligatorias y opcionales en SQL
+```text
+ESTUDIANTE  N -------- M  CURSO
 
-La obligatoriedad de una relación puede implementarse mediante restricciones.
+se transforma en:
 
-### Relación obligatoria
-
-Si un pedido debe tener obligatoriamente un cliente:
-
-```sql
-id_cliente INT NOT NULL
+ESTUDIANTE  1 ---- N  MATRICULA  N ---- 1  CURSO
 ```
 
-La restricción NOT NULL obliga a que cada pedido tenga un identificador de cliente.
+La tabla asociativa incorpora, como mínimo, las claves foráneas hacia ambas entidades originales, combinadas habitualmente como **clave primaria compuesta** (lo que impide, por ejemplo, que un mismo estudiante se matricule dos veces en el mismo curso dentro de ese diseño). Como se señaló en el tema **Modelo ER**, esta tabla con frecuencia tiene **atributos propios** que describen la relación en sí misma (`fecha_matricula`, `nota_final`), no a ninguna de las dos entidades por separado.
 
-Además, la clave foránea garantiza que el cliente exista.
+### 3.4. Relaciones recursivas (autorreferenciadas)
 
-### Relación opcional
+Una relación **recursiva** (o **unaria**, según el grado descrito en la sección 2.2) ocurre cuando una entidad se relaciona consigo misma: la clave foránea de una tabla referencia a la **propia tabla**.
 
-Si un empleado puede no tener un casillero asignado:
-
-```sql
-id_casillero INT NULL
-```
-
-La columna permite NULL.
-
-Pero cuando se proporciona un valor, la clave foránea exige que el casillero exista.
-
-### Ejemplo completo
-
-```sql
-CREATE TABLE empleado (
-    id_empleado INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE casillero (
-    id_casillero INT PRIMARY KEY,
-    codigo VARCHAR(20) UNIQUE NOT NULL
-);
-
-CREATE TABLE asignacion_casillero (
-    id_asignacion INT PRIMARY KEY,
-    id_empleado INT NOT NULL UNIQUE,
-    id_casillero INT NOT NULL UNIQUE,
-
-    FOREIGN KEY (id_empleado)
-        REFERENCES empleado(id_empleado),
-
-    FOREIGN KEY (id_casillero)
-        REFERENCES casillero(id_casillero)
-);
-```
-
-En este ejemplo, la tabla asignacion_casillero permite modelar una relación 1:1 entre empleado y casillero.
-
-Para empleados sin casillero, simplemente no se crea una asignación.
-
-Esta es una forma de representar la opcionalidad sin permitir valores NULL en la tabla de asignaciones.
-
----
-
-# 11. Relaciones recursivas o autorreferenciadas
-
-Una relación recursiva ocurre cuando una entidad se relaciona consigo misma.
-
-También se conoce como relación autorreferenciada.
-
-### Ejemplo: EMPLEADO y JEFE
-
-En una empresa, un empleado puede tener otro empleado como jefe.
-
-Ambos pertenecen a la entidad EMPLEADO.
+**Ejemplo**: `EMPLEADO` — `JEFE`, donde un jefe es, a su vez, un empleado, y puede supervisar a varios empleados (relación 1:N recursiva):
 
 ```text
 EMPLEADO
-    |
-    | reporta a
-    |
-EMPLEADO
+   |
+   | reporta a
+   |
+EMPLEADO (la misma entidad)
 ```
 
-La relación normalmente es 1:N:
+La clave foránea de esta relación admite valores `NULL` (para el empleado de mayor jerarquía, que no reporta a nadie dentro del sistema), y su cardinalidad puede ser 1:N (un jefe, muchos subordinados directos) o, en otros contextos de negocio (como categorías y subcategorías jerárquicas, o productos relacionados entre sí), seguir otra cardinalidad según el caso.
 
-- Un jefe puede supervisar a muchos empleados.
-- Cada empleado puede tener un jefe.
+### 3.5. Relaciones ternarias
 
-### Implementación en PostgreSQL
+Una relación **ternaria** vincula **tres** entidades distintas en una sola asociación con sentido propio, que no siempre puede descomponerse correctamente en relaciones binarias independientes sin perder información.
 
-```sql
-CREATE TABLE empleado (
-    id_empleado INT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    id_jefe INT,
-
-    CONSTRAINT fk_empleado_jefe
-        FOREIGN KEY (id_jefe)
-        REFERENCES empleado(id_empleado)
-);
-```
-
-Observa que id_jefe referencia a la misma tabla EMPLEADO.
-
-Ejemplo de registros:
-
-| id_empleado | nombre | id_jefe |
-|---|---|---|
-| 1 | Laura | NULL |
-| 2 | Carlos | 1 |
-| 3 | María | 1 |
-| 4 | Pedro | 2 |
-
-Interpretación:
-
-- Laura es la jefa principal.
-- Carlos y María reportan a Laura.
-- Pedro reporta a Carlos.
-
-### Otros ejemplos
-
-- Categoría y subcategoría.
-- Persona y familiar.
-- Empleado y supervisor.
-- Producto y producto relacionado.
-
----
-
-# 12. Relaciones según el número de entidades participantes
-
-Las relaciones también pueden clasificarse según la cantidad de entidades que participan.
-
-## 12.1 Relación unaria
-
-Involucra una sola entidad.
-
-Ejemplo: EMPLEADO supervisa a EMPLEADO.
-
-Es una relación recursiva.
-
-## 12.2 Relación binaria
-
-Involucra dos entidades.
-
-Es la forma más común.
-
-Ejemplo:
-
-```text
-CLIENTE -------- PEDIDO
-```
-
-## 12.3 Relación ternaria
-
-Involucra tres entidades.
-
-Ejemplo:
-
-Una empresa registra qué proveedor suministra qué producto a qué proyecto.
-
-Participan:
-
-- PROVEEDOR.
-- PRODUCTO.
-- PROYECTO.
+**Ejemplo**: una empresa registra qué proveedor suministra qué producto a qué proyecto, con una cantidad específica para esa combinación concreta de las tres entidades:
 
 ```text
         PROVEEDOR
@@ -733,368 +128,227 @@ Participan:
     PRODUCTO   PROYECTO
 ```
 
-En este caso, la relación representa una asociación conjunta entre las tres entidades.
-
-No siempre se puede reemplazar correctamente una relación ternaria por tres relaciones binarias independientes, porque se podría perder información sobre la asociación conjunta.
-
-En una implementación relacional suele crearse una tabla que contiene las claves foráneas de las tres entidades.
-
-Ejemplo conceptual:
-
-```sql
-CREATE TABLE suministro (
-    id_proveedor INT NOT NULL,
-    id_producto INT NOT NULL,
-    id_proyecto INT NOT NULL,
-    cantidad INT NOT NULL,
-
-    PRIMARY KEY (
-        id_proveedor,
-        id_producto,
-        id_proyecto
-    ),
-
-    FOREIGN KEY (id_proveedor)
-        REFERENCES proveedor(id_proveedor),
-
-    FOREIGN KEY (id_producto)
-        REFERENCES producto(id_producto),
-
-    FOREIGN KEY (id_proyecto)
-        REFERENCES proyecto(id_proyecto)
-);
-```
+Intentar reemplazar esta relación por tres relaciones binarias separadas (`PROVEEDOR`–`PRODUCTO`, `PRODUCTO`–`PROYECTO`, `PROVEEDOR`–`PROYECTO`) perdería la información conjunta de **qué cantidad específica** suministra ese proveedor, de ese producto, para ese proyecto en particular: cada combinación de las tres entidades es un hecho propio, no la simple intersección de tres asociaciones independientes. Se resuelve, de forma análoga a una relación N:M, mediante una tabla asociativa que contiene las claves foráneas de las **tres** entidades participantes, habitualmente combinadas en una clave primaria compuesta.
 
 ---
 
-# 13. Transformación de relaciones ER al modelo relacional
+## 4. Funcionamiento interno
 
-Este es uno de los conocimientos más importantes para un DBA.
+### 4.1. Transformación de la relación ER al modelo relacional: reglas sistemáticas
 
-Debes aprender a interpretar un diagrama ER y convertirlo en tablas, claves primarias y claves foráneas.
+| Tipo de relación | Transformación |
+|---|---|
+| **1:1** | Clave foránea en una de las dos tablas (la que depende de la otra), con restricción `UNIQUE`; `NOT NULL` si la participación de ese lado es obligatoria. |
+| **1:N** | Clave primaria del lado "uno" incorporada como clave foránea en la tabla del lado "muchos" (sección 3.2). |
+| **N:M** | Tabla asociativa con las claves foráneas de ambas entidades, habitualmente como clave primaria compuesta (sección 3.3). |
+| **Recursiva (unaria)** | Clave foránea que referencia a la misma tabla donde está definida (sección 3.4). |
+| **Ternaria** | Tabla asociativa que incorpora las claves foráneas de las tres entidades participantes (sección 3.5). |
 
-### Regla 1: Relación 1:1
+### 4.2. Qué verifica el motor internamente al aplicar una restricción de clave foránea
 
-- Colocar una clave foránea en una de las tablas.
-- Utilizar UNIQUE para garantizar que no se repita.
-- Considerar NOT NULL si la participación es obligatoria.
+Cuando una tabla tiene una columna declarada como `FOREIGN KEY`, el motor no se limita a "recordar" esa relación como metadato: la hace cumplir activamente en cada operación de escritura.
 
-### Regla 2: Relación 1:N
+1. **Al insertar o actualizar una fila en la tabla "hija"** (la que contiene la clave foránea): el motor verifica que el valor proporcionado exista efectivamente como clave primaria (o clave única referenciada) en la tabla "padre". Si no existe, la operación se rechaza con un error de violación de restricción.
+2. **Al intentar eliminar o actualizar una fila en la tabla "padre"**: el motor verifica si existen filas en la tabla "hija" que la referencien, y aplica la **acción referencial** configurada (`RESTRICT`, `CASCADE`, `SET NULL`, `SET DEFAULT`), descrita en la sección 5.1.
+3. **Internamente, esta verificación requiere localizar eficientemente las filas relacionadas**, lo que depende directamente de que exista un índice adecuado sobre la columna referenciada (casi siempre ya indexada, por ser clave primaria o única) y, de forma menos automática, sobre la columna de clave foránea del lado "hijo" (sección 5.3).
 
-- Colocar la clave primaria de la entidad del lado uno como clave foránea en la tabla del lado muchos.
+### 4.3. Momento de la verificación: inmediata frente a diferida
 
-Ejemplo:
+Por defecto, ambos motores verifican una restricción de clave foránea de forma **inmediata**, es decir, en el momento exacto en que se ejecuta la sentencia que la afecta, dentro de la transacción en curso. Sin embargo, existen escenarios (por ejemplo, insertar simultáneamente dos filas que se referencian mutuamente entre sí) en los que conviene **diferir** esa verificación hasta el momento del `COMMIT`:
 
-```text
-DEPARTAMENTO 1 -------- N EMPLEADO
-```
-
-La tabla EMPLEADO contiene id_departamento.
-
-### Regla 3: Relación N:M
-
-- Crear una tabla intermedia.
-- Incorporar las claves foráneas de ambas entidades.
-- Definir una clave primaria compuesta o un identificador propio con restricciones UNIQUE adecuadas.
-
-### Regla 4: Relación recursiva
-
-- Crear una clave foránea que referencia a la misma tabla.
-
-### Regla 5: Relación ternaria
-
-- Crear una tabla asociativa que incluya las claves de las entidades participantes.
+- **PostgreSQL** permite declarar una restricción como `DEFERRABLE`, y controlar si se verifica `INITIALLY IMMEDIATE` (por defecto) o `INITIALLY DEFERRED`, pudiendo además controlarse en tiempo de ejecución mediante `SET CONSTRAINTS`.
+- **Oracle Database** ofrece la misma capacidad, también mediante la cláusula `DEFERRABLE` al definir la restricción, con el mismo control sobre si se verifica de inmediato o se posterga hasta el `COMMIT`.
 
 ---
 
-# 14. Integridad referencial
+## 5. Conceptos técnicos importantes
 
-La integridad referencial es una regla que garantiza que las relaciones entre las tablas sean consistentes.
+### 5.1. Integridad referencial y acciones referenciales
 
-Se implementa principalmente mediante claves foráneas.
-
-Ejemplo:
-
-Tenemos:
-
-CLIENTE:
-
-| id_cliente | nombre |
-|---|---|
-| 1 | Carlos |
-| 2 | María |
-
-PEDIDO:
-
-| id_pedido | id_cliente |
-|---|---|
-| 100 | 1 |
-| 101 | 2 |
-
-Si intentamos insertar un pedido con id_cliente = 99, PostgreSQL rechazará la operación porque no existe ese cliente.
-
-```sql
-INSERT INTO pedido (id_pedido, id_cliente)
-VALUES (102, 99);
-```
-
-Resultado esperado:
-
-```text
-ERROR: insert or update on table "pedido"
-violates foreign key constraint
-```
-
-Esto evita que existan pedidos asociados a clientes inexistentes.
-
-## 14.1 Acciones referenciales
-
-Cuando existe una clave foránea, debemos definir qué sucede si se actualiza o elimina un registro relacionado.
-
-Las principales opciones son:
+La **integridad referencial** es la garantía de que una clave foránea siempre apunta a un registro que efectivamente existe (o a un valor nulo, si la columna lo permite). Las **acciones referenciales** determinan qué debe ocurrir en la tabla "hija" cuando el registro referenciado en la tabla "padre" se modifica o se elimina:
 
 | Acción | Comportamiento |
 |---|---|
-| RESTRICT | Impide eliminar o modificar una referencia si existen dependencias |
-| NO ACTION | Rechaza la operación si se viola la restricción al comprobarla |
-| CASCADE | Propaga la eliminación o actualización |
-| SET NULL | Coloca NULL en la clave foránea |
-| SET DEFAULT | Asigna el valor predeterminado |
+| `RESTRICT` / `NO ACTION` | Impide la operación sobre el padre si existen hijos que lo referencian. |
+| `CASCADE` | Propaga la eliminación o la modificación hacia los registros hijos. |
+| `SET NULL` | Establece la clave foránea del hijo en `NULL` (solo si la columna lo permite). |
+| `SET DEFAULT` | Establece la clave foránea del hijo en su valor por defecto. |
 
-Ejemplo:
+> **Diferencia importante entre motores**: **PostgreSQL** admite definir estas acciones tanto para `ON DELETE` como para `ON UPDATE` (es decir, puede propagar automáticamente, por ejemplo, un cambio en el valor de la clave primaria del padre hacia todas las claves foráneas que la referencian, mediante `ON UPDATE CASCADE`). **Oracle Database no ofrece una cláusula `ON UPDATE` para restricciones de clave foránea**: solo admite especificar el comportamiento ante `DELETE` (`ON DELETE CASCADE`, `ON DELETE SET NULL`, o ninguna acción, equivalente a `RESTRICT`). Si en Oracle se necesita propagar un cambio en el valor de una clave primaria hacia sus referencias, debe implementarse explícitamente mediante un *trigger*, o evitarse por diseño utilizando claves sustitutas estables que, por definición, no deberían necesitar actualizarse nunca (ver el tema **Modelo ER**, sección sobre claves naturales y sustitutas).
+
+### 5.2. El riesgo operativo de `CASCADE`
+
+`ON DELETE CASCADE` es una herramienta poderosa, pero su uso indiscriminado es una fuente frecuente de incidentes en producción: una sola operación de eliminación sobre un registro "padre" puede desencadenar la eliminación silenciosa de un volumen de información mucho mayor del que la persona que ejecutó la operación anticipaba, especialmente cuando existen varios niveles de dependencias en cascada (A depende de B, que depende de C). El DBA debe revisar, para cada restricción `CASCADE`, si realmente refleja una regla del negocio ("si se elimina el pedido, deben eliminarse sus líneas de detalle, porque no tienen sentido por separado") o si se usó como una solución de conveniencia que oculta un riesgo de pérdida de datos no deseada.
+
+### 5.3. Índices sobre columnas de clave foránea: una responsabilidad del DBA, no automática
+
+Un punto técnico que ambos motores comparten, y que con frecuencia se asume incorrectamente: **declarar una columna como `FOREIGN KEY` no crea automáticamente un índice sobre ella**, ni en PostgreSQL ni en Oracle Database (a diferencia de la clave primaria o de una restricción `UNIQUE`, que sí quedan respaldadas por un índice de forma automática en ambos motores).
+
+La ausencia de un índice sobre la columna de clave foránea del lado "hijo" tiene consecuencias distintas, pero relevantes, en cada motor:
+
+- En ambos motores, las consultas que realizan combinaciones (*joins*) frecuentes a través de esa columna se ven perjudicadas sin un índice adecuado.
+- En **Oracle Database**, la ausencia de índice sobre la clave foránea tiene además una implicación de **concurrencia** particular: al eliminar (o modificar ciertas operaciones sobre) una fila en la tabla "padre", Oracle puede necesitar bloquear la tabla "hija" completa (en lugar de solo las filas afectadas) mientras verifica que no existan hijos huérfanos, si no existe un índice que permita localizar rápidamente esas filas; este comportamiento es una causa documentada de problemas de bloqueo en sistemas con alta concurrencia. Por esta razón, es una práctica recomendada de forma consistente en el ecosistema Oracle indexar explícitamente toda columna de clave foránea.
+- En **PostgreSQL**, el impacto principal de la falta de índice se refleja sobre todo en el rendimiento de las consultas con *joins* y en el propio proceso de verificación de la restricción al eliminar del lado padre (que requiere recorrer la tabla hija), sin el mismo patrón documentado de bloqueo de tabla completa que en Oracle, aunque sigue siendo una buena práctica general indexar las columnas usadas en combinaciones frecuentes.
+
+---
+
+## 6. Ejemplos ilustrativos
+
+Los siguientes fragmentos son ilustrativos: muestran cómo los conceptos anteriores se expresan en cada motor. No son una secuencia de pasos para ejecutar.
+
+### 6.1. Relación 1:1 (PostgreSQL)
 
 ```sql
-CREATE TABLE pedido (
-    id_pedido INT PRIMARY KEY,
-    id_cliente INT NOT NULL,
+CREATE TABLE persona (
+    id_persona INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre     VARCHAR(100) NOT NULL
+);
 
-    FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
+CREATE TABLE pasaporte (
+    id_pasaporte      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    numero_pasaporte  VARCHAR(30) NOT NULL UNIQUE,
+    id_persona        INTEGER NOT NULL UNIQUE,
+
+    CONSTRAINT fk_pasaporte_persona
+        FOREIGN KEY (id_persona) REFERENCES persona (id_persona)
+);
+```
+
+La restricción `UNIQUE` sobre `id_persona` es lo que convierte una relación que, sin ella, sería `1:N` (una persona con varios pasaportes) en una estrictamente `1:1`.
+
+### 6.2. Relación 1:N con acciones referenciales distintas por motor
+
+```sql
+-- PostgreSQL: admite ON DELETE y ON UPDATE
+CREATE TABLE pedido (
+    id_pedido  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente INTEGER NOT NULL,
+
+    CONSTRAINT fk_pedido_cliente
+        FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
 );
 ```
 
-Interpretación:
-
-- No se puede eliminar un cliente que tenga pedidos asociados.
-- Si cambia el identificador del cliente, PostgreSQL actualiza las referencias.
-
-**Importante para un DBA:** CASCADE debe utilizarse con cuidado porque una operación puede afectar múltiples registros relacionados.
-
----
-
-# 15. Ejemplo práctico completo: sistema de una tienda
-
-Vamos a integrar lo aprendido mediante un ejemplo.
-
-## Escenario
-
-Una tienda necesita administrar:
-
-- Clientes.
-- Pedidos.
-- Productos.
-- Categorías.
-
-Reglas del negocio:
-
-1. Un cliente puede realizar varios pedidos.
-2. Cada pedido pertenece a un cliente.
-3. Un pedido puede contener varios productos.
-4. Un producto puede aparecer en varios pedidos.
-5. Una categoría puede tener varios productos.
-6. Cada producto pertenece a una categoría.
-
-## 15.1 Identificar las relaciones
-
-| Entidades | Cardinalidad | Explicación |
-|---|---|---|
-| CLIENTE - PEDIDO | 1:N | Un cliente realiza varios pedidos |
-| PEDIDO - PRODUCTO | N:M | Un pedido contiene varios productos |
-| CATEGORIA - PRODUCTO | 1:N | Una categoría contiene varios productos |
-
-## 15.2 Diseñar el modelo
-
-```text
-CLIENTE
-   |
-   | 1
-   |
-   | N
-PEDIDO
-   |
-   | 1
-   |
-   | N
-DETALLE_PEDIDO
-   |
-   | N
-   |
-   | 1
-PRODUCTO
-   |
-   | N
-   |
-   | 1
-CATEGORIA
-```
-
-## 15.3 Crear las tablas
-
 ```sql
-CREATE TABLE cliente (
-    id_cliente INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE categoria (
-    id_categoria INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE producto (
-    id_producto INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    precio NUMERIC(12,2) NOT NULL,
-    id_categoria INT NOT NULL,
-
-    FOREIGN KEY (id_categoria)
-        REFERENCES categoria(id_categoria),
-
-    CHECK (precio >= 0)
-);
-
+-- Oracle Database: solo admite ON DELETE (no existe ON UPDATE para FK)
 CREATE TABLE pedido (
-    id_pedido INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
-    id_cliente INT NOT NULL,
+    id_pedido  NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id_cliente NUMBER NOT NULL,
 
-    FOREIGN KEY (id_cliente)
-        REFERENCES cliente(id_cliente)
-);
-
-CREATE TABLE detalle_pedido (
-    id_pedido INT NOT NULL,
-    id_producto INT NOT NULL,
-    cantidad INT NOT NULL,
-    precio_unitario NUMERIC(12,2) NOT NULL,
-
-    PRIMARY KEY (id_pedido, id_producto),
-
-    FOREIGN KEY (id_pedido)
-        REFERENCES pedido(id_pedido),
-
-    FOREIGN KEY (id_producto)
-        REFERENCES producto(id_producto),
-
-    CHECK (cantidad > 0),
-    CHECK (precio_unitario >= 0)
+    CONSTRAINT fk_pedido_cliente
+        FOREIGN KEY (id_cliente) REFERENCES cliente (id_cliente)
+        ON DELETE RESTRICT
 );
 ```
 
-## 15.4 Consultar información relacionada
+Este par de ejemplos ilustra directamente la diferencia señalada en la sección 5.1: PostgreSQL puede propagar automáticamente una actualización de la clave primaria del padre; Oracle Database no ofrece esa cláusula para claves foráneas, y requeriría un mecanismo adicional (un *trigger*) si esa propagación fuera realmente necesaria.
 
-Para consultar los pedidos de los clientes:
-
-```sql
-SELECT
-    c.nombre AS cliente,
-    p.id_pedido,
-    p.fecha
-FROM cliente c
-INNER JOIN pedido p
-    ON c.id_cliente = p.id_cliente;
-```
-
-Para consultar los productos incluidos en cada pedido:
+### 6.3. Relación N:M mediante entidad asociativa
 
 ```sql
-SELECT
-    p.id_pedido,
-    pr.nombre AS producto,
-    dp.cantidad,
-    dp.precio_unitario
-FROM pedido p
-INNER JOIN detalle_pedido dp
-    ON p.id_pedido = dp.id_pedido
-INNER JOIN producto pr
-    ON dp.id_producto = pr.id_producto;
+CREATE TABLE matricula (
+    id_estudiante INTEGER NOT NULL,
+    id_curso      INTEGER NOT NULL,
+    fecha         DATE NOT NULL DEFAULT CURRENT_DATE,
+    nota_final    NUMERIC(4,2),
+
+    PRIMARY KEY (id_estudiante, id_curso),
+
+    CONSTRAINT fk_matricula_estudiante
+        FOREIGN KEY (id_estudiante) REFERENCES estudiante (id_estudiante),
+
+    CONSTRAINT fk_matricula_curso
+        FOREIGN KEY (id_curso) REFERENCES curso (id_curso)
+);
 ```
 
-Aquí puedes observar cómo las relaciones diseñadas en el modelo ER permiten consultar información de varias tablas mediante JOIN.
+La clave primaria compuesta `(id_estudiante, id_curso)` impide, por diseño, que un mismo estudiante tenga más de una matrícula para el mismo curso, resolviendo la relación N:M descrita en la sección 3.3.
+
+### 6.4. Relación recursiva (autorreferenciada)
+
+```sql
+CREATE TABLE empleado (
+    id_empleado INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre      VARCHAR(100) NOT NULL,
+    id_jefe     INTEGER,
+
+    CONSTRAINT fk_empleado_jefe
+        FOREIGN KEY (id_jefe) REFERENCES empleado (id_empleado)
+);
+```
+
+La columna `id_jefe` referencia a la misma tabla `empleado`; su valor `NULL` representa, en este diseño, al empleado de mayor jerarquía, que no reporta a ningún otro dentro del sistema.
+
+### 6.5. Relación ternaria mediante tabla asociativa de tres claves foráneas
+
+```sql
+CREATE TABLE suministro (
+    id_proveedor NUMBER NOT NULL,
+    id_producto  NUMBER NOT NULL,
+    id_proyecto  NUMBER NOT NULL,
+    cantidad     NUMBER NOT NULL,
+
+    PRIMARY KEY (id_proveedor, id_producto, id_proyecto),
+
+    FOREIGN KEY (id_proveedor) REFERENCES proveedor (id_proveedor),
+    FOREIGN KEY (id_producto)  REFERENCES producto (id_producto),
+    FOREIGN KEY (id_proyecto)  REFERENCES proyecto (id_proyecto)
+);
+```
+
+Cada fila representa un hecho conjunto entre las tres entidades (sección 3.5): qué cantidad de un producto específico suministra un proveedor específico para un proyecto específico, información que se perdería si se descompusiera en relaciones binarias independientes.
+
+### 6.6. Índice explícito sobre una columna de clave foránea
+
+```sql
+CREATE INDEX idx_pedido_id_cliente ON pedido (id_cliente);
+```
+
+Como se explicó en la sección 5.3, ni PostgreSQL ni Oracle crean este índice de forma automática al declarar la restricción `FOREIGN KEY`; el DBA debe crearlo explícitamente cuando la columna se use con frecuencia en combinaciones (*joins*) o cuando el motor administrado (particularmente Oracle) pueda verse afectado por bloqueos ante eliminaciones en la tabla referenciada.
 
 ---
 
-# 16. Errores comunes al diseñar relaciones
+## 7. Enfoque profesional DBA
 
-Un DBA debe aprender a identificar problemas de diseño antes de que afecten la integridad de la base de datos.
-
-| Error | Consecuencia |
-|---|---|
-| Confundir 1:N con N:M | Estructura incorrecta |
-| No crear una tabla intermedia para N:M | Dificultad para representar las asociaciones |
-| Colocar una FK en el lado incorrecto | Restricciones que no representan el negocio |
-| No definir NOT NULL cuando corresponde | Relaciones incompletas |
-| No utilizar UNIQUE en una relación 1:1 | Se pueden permitir múltiples asociaciones |
-| No definir claves foráneas | Referencias a registros inexistentes |
-| Utilizar CASCADE sin analizar sus efectos | Eliminaciones o modificaciones no deseadas |
-| No analizar la cardinalidad mínima | No se representan correctamente las reglas del negocio |
-| Convertir una relación ternaria en binarias sin justificación | Pérdida de información |
+- **Leer la cardinalidad real a partir de las restricciones existentes**: ante una base de datos sin documentación, el DBA debe poder inferir si una relación es 1:1, 1:N o N:M observando la presencia de restricciones `UNIQUE` sobre la clave foránea, la existencia de una tabla con clave primaria compuesta que combina dos claves foráneas, o una columna de clave foránea autorreferenciada.
+- **Auditar las acciones referenciales configuradas, en particular `CASCADE`**: verificar que cada `ON DELETE CASCADE` (o su ausencia, cuando debería existir) refleje efectivamente una regla de negocio, y no una decisión tomada por conveniencia sin considerar el alcance real de una eliminación en cadena.
+- **Indexar de forma deliberada las columnas de clave foránea**: no asumir que el motor lo hace automáticamente (sección 5.3); en entornos Oracle con alta concurrencia, esta revisión es particularmente crítica por el riesgo de bloqueo de tabla completa ante eliminaciones en la tabla padre sin un índice adecuado del lado hijo.
+- **Diferenciar correctamente las capacidades de `ON UPDATE` entre motores**: al migrar un diseño desde PostgreSQL hacia Oracle Database (o viceversa), el DBA debe identificar cualquier dependencia de `ON UPDATE CASCADE` y planear su equivalente (normalmente, evitar la necesidad de actualizar claves primarias mediante el uso de claves sustitutas estables, o implementar la propagación mediante *triggers* si resulta estrictamente necesaria).
+- **Evaluar si una relación 1:1 realmente justifica dos tablas separadas**: antes de aceptar un diseño con una relación 1:1 obligatoria en ambos lados, el DBA debe cuestionar si no sería más simple y eficiente fusionar ambas entidades en una sola tabla, salvo que exista una razón funcional, de seguridad o de rendimiento que justifique la separación.
+- **Reconocer relaciones ternarias y recursivas, y resistir la tentación de simplificarlas incorrectamente**: descomponer una relación ternaria en relaciones binarias sin un análisis cuidadoso puede perder información de negocio real (sección 3.5); el DBA debe poder explicar por qué una relación de ese tipo requiere una tabla asociativa de tres claves foráneas.
+- **Comprender el impacto de las relaciones sobre el plan de pruebas de integridad**: antes de cualquier migración de datos, carga masiva o depuración de información histórica, el DBA debe mapear todas las dependencias referenciales involucradas para anticipar en qué orden deben ejecutarse las operaciones y qué efectos en cascada pueden dispararse.
 
 ---
 
-# 17. Importancia de las relaciones y cardinalidades para un DBA
+## 8. Consideraciones técnicas
 
-Comprender las relaciones no solamente sirve para diseñar una base de datos.
-
-También es necesario para administrarla correctamente.
-
-### 17.1 Integridad de los datos
-
-Las relaciones permiten garantizar que los registros estén conectados correctamente.
-
-### 17.2 Consultas SQL
-
-Permiten comprender cómo realizar JOIN entre tablas.
-
-### 17.3 Rendimiento
-
-Las claves foráneas y las columnas utilizadas en las relaciones deben analizarse al diseñar índices y optimizar consultas.
-
-En PostgreSQL, crear una clave foránea no crea automáticamente un índice en la columna que la contiene.
-
-Por eso, un DBA debe evaluar si conviene crear índices adicionales, especialmente en columnas utilizadas frecuentemente en JOIN o en búsquedas.
-
-### 17.4 Administración de cambios
-
-Si una tabla está relacionada con muchas otras, modificar su estructura puede afectar diferentes componentes del sistema.
-
-### 17.5 Eliminación y actualización de datos
-
-El DBA debe comprender las dependencias entre tablas antes de ejecutar operaciones DELETE o UPDATE.
-
-### 17.6 Análisis de bases de datos existentes
-
-Al revisar una base de datos, el DBA debe poder identificar:
-
-- Qué tablas están relacionadas.
-- Qué claves foráneas existen.
-- Qué relaciones son obligatorias.
-- Qué tablas dependen de otras.
-- Qué restricciones protegen los datos.
+- **Cardinalidad y participación no son lo mismo, y confundirlas genera diseños incorrectos**: la cardinalidad dice cuántas instancias pueden relacionarse; la participación dice si esa relación es obligatoria. Dos relaciones con la misma cardinalidad `1:N` pueden requerir restricciones físicas distintas (`NOT NULL` o no) según su participación mínima.
+- **Una relación 1:1 no siempre justifica dos tablas**: como se señaló en la sección 3.1, separar información en dos tablas cuando ambos lados son obligatorios y no existe una razón funcional para la separación añade complejidad (un `JOIN` adicional en cada consulta) sin un beneficio claro.
+- **`CASCADE` reduce el control explícito sobre las eliminaciones**: facilita el mantenimiento de la integridad sin código adicional, pero traslada la responsabilidad de anticipar el alcance de una eliminación al diseño de la restricción, en lugar de a cada operación individual; esto exige mayor disciplina de revisión en el diseño inicial.
+- **La ausencia de `ON UPDATE` en las claves foráneas de Oracle no es una limitación menor**: en diseños que dependen de actualizar claves primarias con cierta frecuencia (una práctica, en general, poco recomendable independientemente del motor), esta diferencia entre PostgreSQL y Oracle Database debe resolverse explícitamente en el diseño, no asumirse como equivalente.
+- **Las relaciones recursivas pueden complicar las consultas y la integridad en estructuras profundas**: una jerarquía de muchos niveles (por ejemplo, una estructura organizacional extensa) requiere, con frecuencia, técnicas de consulta recursiva (por ejemplo, `WITH RECURSIVE` en PostgreSQL, o `CONNECT BY` en Oracle Database) que exceden el alcance de una simple clave foránea autorreferenciada, y se estudian con mayor profundidad en temas de consultas avanzadas.
+- **No toda relación N:M necesita un identificador propio artificial**: la clave primaria compuesta de las dos (o tres) claves foráneas participantes suele ser suficiente y preferible a introducir un identificador sustituto adicional sin una razón clara, salvo que la entidad asociativa necesite ser referenciada, a su vez, por otra tabla.
 
 ---
 
-## Reglas fundamentales que debes recordar
+## 9. Resumen conceptual
 
-1. En una relación 1:1 se utiliza normalmente una clave foránea con UNIQUE.
-2. En una relación 1:N, la clave foránea normalmente se coloca en el lado N.
-3. En una relación N:M se crea una tabla intermedia.
-4. NOT NULL permite representar la obligatoriedad de una FK.
-5. UNIQUE permite restringir asociaciones duplicadas.
-6. FOREIGN KEY garantiza la integridad referencial.
-7. Las relaciones recursivas utilizan claves foráneas que apuntan a la misma tabla.
+- La **cardinalidad** (1:1, 1:N, N:M) determina cuántas instancias de una entidad pueden asociarse con instancias de otra, y es la decisión de diseño que más directamente define la estructura física resultante: una columna de clave foránea para 1:1/1:N, o una tabla asociativa completa para N:M.
+- El **grado** de una relación (unaria/recursiva, binaria, ternaria) indica cuántas entidades distintas participan; las relaciones ternarias no siempre pueden descomponerse en relaciones binarias sin pérdida de información.
+- La **participación** (cardinalidad mínima y máxima) es un concepto distinto de la cardinalidad: determina si la relación es obligatoria u opcional para cada lado, y se traduce directamente en si la columna de clave foránea admite `NULL`.
+- La **integridad referencial** se aplica activamente por el motor en cada operación de escritura, mediante **acciones referenciales** (`RESTRICT`, `CASCADE`, `SET NULL`, `SET DEFAULT`); PostgreSQL admite estas acciones tanto para `DELETE` como para `UPDATE`, mientras que **Oracle Database solo las admite para `DELETE`**, una diferencia relevante al diseñar o migrar entre ambos motores.
+- Ningún motor crea automáticamente un índice sobre una columna de clave foránea; el DBA debe crearlo explícitamente, con especial atención en Oracle Database por su implicación directa en el comportamiento de bloqueos ante eliminaciones en la tabla referenciada.
+- Comprender correctamente las relaciones y su cardinalidad es tan relevante para **diseñar** nuevas estructuras como para **interpretar** las ya existentes al administrar, optimizar o migrar un sistema en producción.
 
 ---
-**Meta final:** Ser capaz de interpretar y diseñar las relaciones de una base de datos, implementar correctamente sus claves foráneas y comprender cómo las cardinalidades determinan la estructura relacional.
+
+## Referencias y documentación oficial
+
+- PostgreSQL — [Foreign Keys](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK)
+- PostgreSQL — [SET CONSTRAINTS (restricciones diferibles)](https://www.postgresql.org/docs/current/sql-set-constraints.html)
+- PostgreSQL — [WITH Queries (Recursive Queries)](https://www.postgresql.org/docs/current/queries-with.html)
+- Oracle Database — [SQL Language Reference — FOREIGN KEY Constraints](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/)
+- Oracle Database — [Database Concepts — Data Integrity](https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/)
+- Oracle Database — [Hierarchical Queries (CONNECT BY)](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/Hierarchical-Queries.html)
