@@ -1,0 +1,11 @@
+# Actividad práctica — Semana 2, Día 2: Entidades y atributos
+
+> Actividad de refuerzo, no es un examen. Apóyate solo en el material del día (`FUNDAMENTALS/S2D2_ENTIDADES_ATRIBUTOS.md`).
+
+1. **Clasificación de atributos.** Una biblioteca registra estos datos de cada libro: ISBN, título, autores (uno o varios), editorial, año de publicación, número de páginas, ubicación en estantería (sala, pasillo y estante), antigüedad del libro en años y fecha de baja (solo si el libro se retira). Construye una tabla en la que clasifiques cada atributo según los cuatro criterios del material: divisibilidad (simple o compuesto), cantidad de valores (monovaluado o multivaluado), forma de obtención (almacenado o derivado) y función (clave, obligatorio u opcional). Justifica en una línea las clasificaciones que te parezcan menos evidentes.
+
+2. **¿Entidad o atributo?** Para los conceptos "editorial", "autor" y "sala", decide si en la biblioteca los modelarías como atributo de `LIBRO` o como entidad independiente. Para cada uno, plantea dos situaciones de negocio distintas: una en la que bastaría con un atributo y otra en la que haría falta una entidad, y explica qué cambiaría en el modelo en cada caso.
+
+3. **Dominios y su control.** Define el dominio de tres atributos de la biblioteca (por ejemplo, año de publicación, número de páginas e ISBN): qué tipo de dato usarías y qué valores serían válidos. Después decide con qué mecanismo controlarías cada dominio en PostgreSQL y en Oracle Database (tipo de dato, `NOT NULL`, `CHECK`, `CREATE DOMAIN` u otro descrito en el material) y explica por qué la solución no puede ser idéntica en ambos motores.
+
+4. **Derivados y valores ausentes.** Para el atributo "antigüedad del libro", decide si lo calcularías en cada consulta o lo declararías como columna generada, y justifica tu decisión considerando con qué frecuencia se consulta y el riesgo de que quede desactualizado. Después explica qué diferencia habría al usar una columna generada en PostgreSQL frente a una columna virtual en Oracle. Por último, analiza por qué la condición `fecha_baja = NULL` no serviría para encontrar los libros que siguen en uso y qué significado de negocio tiene que esa columna admita valores nulos.
