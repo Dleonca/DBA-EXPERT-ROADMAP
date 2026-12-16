@@ -1,0 +1,11 @@
+# Actividad práctica — Semana 8, Día 4: Packages
+
+> Actividad de refuerzo, no es un examen. Apóyate solo en el material del día (`FUNDAMENTALS/S8D4_PACKAGES.md`).
+
+1. **Diseñar un paquete.** Diseña la especificación de un paquete `pkg_reservas` para un hotel, con: un procedimiento para crear una reserva, una función que calcula el precio de una estancia, una excepción pública para "habitación no disponible" y las constantes que necesite la aplicación. Decide qué elementos serían privados (solo en el cuerpo) y justifica cada decisión. Incluye al menos una sobrecarga útil (por ejemplo, calcular el precio por número de noches o por fechas de entrada y salida) y explica por qué la sobrecarga es posible en un paquete pero no en subprogramas independientes.
+
+2. **El cortafuegos de dependencias.** Un desarrollador corrige un error en el cálculo del precio dentro del cuerpo del paquete y otro añade un nuevo procedimiento a la especificación. Explica qué objetos dependientes quedan inválidos en cada caso y por qué separar especificación y cuerpo actúa como cortafuegos. Describe el orden en que desplegarías especificaciones, cuerpos y objetos dependientes en una versión que cambia varios paquetes.
+
+3. **Estado del paquete y `ORA-04068`.** El paquete guarda en una variable del cuerpo la tarifa vigente cargada en la sección de inicialización. Tras desplegar una nueva versión del cuerpo a mediodía, las aplicaciones reciben `ORA-04068` una vez en cada sesión. Explica qué es el estado del paquete, por qué se produce el error y cómo afectan los pools de conexiones. Propón dos formas de reducir el impacto según el material (por ejemplo, evitar el estado, `SERIALLY_REUSABLE`, contextos de aplicación) y explica cómo detectarías qué paquetes tienen estado.
+
+4. **Despliegue en horario de uso.** Durante un despliegue, la sentencia `CREATE OR REPLACE PACKAGE BODY pkg_reservas` se queda esperando varios minutos. Explica por qué ocurre (el paquete está en uso por otras sesiones) y qué consultarías para diagnosticar las esperas. Además, en un pool de conexiones, una petición de un usuario hereda el valor de una variable de paquete que dejó otro usuario: explica el riesgo de filtración de información y cómo limpiarías el estado al devolver la sesión al pool.
