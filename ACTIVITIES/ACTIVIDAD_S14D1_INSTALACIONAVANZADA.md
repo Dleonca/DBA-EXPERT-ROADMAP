@@ -1,0 +1,11 @@
+# Actividad práctica — Semana 14, Día 1: Instalación avanzada
+
+> Actividad de refuerzo, no es un examen. Apóyate solo en el material del día (`FUNDAMENTALS/S14D1_INSTALACION_AVANZADA.md`).
+
+1. **Elegir versión, distribución y método.** Una empresa va a desplegar PostgreSQL en tres escenarios: (a) un servidor de producción en RHEL 9 que debe estar soportado al menos 4 años; (b) servidores en una red sin acceso a Internet; (c) entornos de pruebas efímeros para desarrolladores. Para cada uno, decide la versión mayor que instalarías según el ciclo de soporte, el origen de los paquetes (repositorio del sistema, PGDG, compilación, contenedor) y el método de instalación. Justifica por qué no usarías el paquete de la distribución del sistema en alguno de ellos.
+
+2. **Planificación previa.** Elabora la lista de verificación previa a la instalación de un servidor de producción: volúmenes separados (y para qué), cuentas y permisos, parámetros del sistema operativo, configuración regional, SELinux, sumas de verificación de datos y monitoreo. Para cada punto, indica qué problema futuro evita y si se puede cambiar fácilmente después de instalar o no.
+
+3. **Actualizaciones menores y mayores.** Explica qué diferencia hay entre una actualización menor y una mayor en cuanto a formato de datos, binarios y tiempo de parada. Describe qué hay que prever ya en la instalación para que la siguiente actualización mayor sea posible (por ejemplo, instalar varias versiones en el mismo servidor y la ruta de los binarios). Después analiza el riesgo de las bibliotecas del sistema: ¿qué ocurre con los índices de texto si una actualización del sistema operativo cambia la versión de la biblioteca de intercalación, y cómo lo detectarías?
+
+4. **Verificar y estandarizar.** Describe las comprobaciones que harías justo después de instalar (versión, opciones de compilación, servicio, directorio de datos, permisos, SELinux) y qué evidencia guardarías. Después explica cómo automatizarías la instalación para que todos los servidores queden idénticos y qué consideraciones especiales tiene ejecutar PostgreSQL en contenedores o Kubernetes según el material (almacenamiento persistente, memoria compartida, parada ordenada).
