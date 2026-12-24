@@ -228,7 +228,8 @@ USING (
   FROM   staging.tarifas_proveedor
   WHERE  codigo IS NOT NULL AND precio ~ '^[0-9]+(,[0-9]{1,2})?$'
 ) s ON t.codigo = s.codigo
-WHEN MATCHED AND (t.precio, t.vigente_desde) IS DISTINCT FROM (s.precio, s.vigente_desde) THEN
+WHEN MATCHED AND (t.descripcion, t.precio, t.vigente_desde)
+                  IS DISTINCT FROM (s.descripcion, s.precio, s.vigente_desde) THEN
   UPDATE SET precio = s.precio, descripcion = s.descripcion, vigente_desde = s.vigente_desde
 WHEN NOT MATCHED THEN
   INSERT (codigo, descripcion, precio, vigente_desde) VALUES (s.codigo, s.descripcion, s.precio, s.vigente_desde);
@@ -291,7 +292,7 @@ GRANT READ, WRITE ON DIRECTORY dir_logs TO etl;
 CREATE TABLE etl.tarifas_ext (
   codigo        VARCHAR2(20),
   descripcion   VARCHAR2(200),
-  precio        NUMBER(12,2),
+  precio        VARCHAR2(20),               -- texto: llega con coma decimal
   vigente_desde DATE)
 ORGANIZATION EXTERNAL (
   TYPE ORACLE_LOADER
@@ -302,13 +303,17 @@ ORGANIZATION EXTERNAL (
     BADFILE dir_logs:'tarifas.bad'  LOGFILE dir_logs:'tarifas.log'
     FIELDS TERMINATED BY ';' OPTIONALLY ENCLOSED BY '"'
     MISSING FIELD VALUES ARE NULL
-    (codigo, descripcion, precio CHAR "TO_NUMBER(:precio, '99999999D99', 'NLS_NUMERIC_CHARACTERS='',.''')",
+    (codigo, descripcion, precio CHAR(20),
      vigente_desde CHAR DATE_FORMAT DATE MASK "DD/MM/YYYY"))
   LOCATION ('tarifas_20261215.csv'))
 REJECT LIMIT 100;
 
 -- Carga directa en la tabla final
-INSERT /*+ APPEND */ INTO catalogo.tarifas SELECT * FROM etl.tarifas_ext;
+INSERT /*+ APPEND */ INTO catalogo.tarifas (codigo, descripcion, precio, vigente_desde)
+SELECT codigo, descripcion,
+       TO_NUMBER(precio, '99999999D99', 'NLS_NUMERIC_CHARACTERS='',.'''),
+       vigente_desde
+FROM   etl.tarifas_ext;
 COMMIT;
 
 -- Descarga de datos a un archivo Data Pump mediante una tabla externa
@@ -317,7 +322,7 @@ ORGANIZATION EXTERNAL (TYPE ORACLE_DATAPUMP DEFAULT DIRECTORY dir_logs LOCATION 
 AS SELECT * FROM ventas WHERE fecha < DATE '2025-01-01';
 ```
 
-**Qué representa:** el archivo del servidor se consulta como tabla con reglas de formato, conversión y rechazos (hasta 100 filas con error se registran en el *bad file* antes de fallar), y se carga en ruta directa; la segunda tabla externa escribe datos en formato Data Pump que otra base de datos Oracle puede leer con una tabla externa equivalente. La expresión de conversión del precio es ilustrativa.
+**Qué representa:** el archivo del servidor se consulta como tabla con reglas de formato, conversión y rechazos (hasta 100 filas con error se registran en el *bad file* antes de fallar), y se carga en ruta directa; la segunda tabla externa escribe datos en formato Data Pump que otra base de datos Oracle puede leer con una tabla externa equivalente. El precio se lee como texto y se convierte en el `INSERT`: `ORACLE_LOADER` no admite expresiones SQL en la lista de campos, a diferencia de SQL*Loader. Un precio mal formado no va al *bad file*, sino que hace fallar el `INSERT`.
 
 ### 6.5 Tabla híbrida particionada: históricos en almacenamiento de objetos (Oracle 19c+)
 

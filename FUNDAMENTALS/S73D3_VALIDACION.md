@@ -238,13 +238,17 @@ Corregir los **datos** sin corregir el **proceso** reproduce el error en el ensa
 ### 6.1 Recuentos y agregados de control (PostgreSQL)
 
 ```sql
--- Genera, para cada tabla del esquema, una consulta de control: recuento y suma de los ids
-SELECT format('SELECT %L AS tabla, count(*) AS filas, sum(%I)::numeric AS suma_id FROM %I.%I;',
-              c.relname, a.attname, n.nspname, c.relname)
+-- Genera, para cada tabla del esquema, una consulta de control: recuento y, si la clave es numérica, suma de los ids
+SELECT format('SELECT %L AS tabla, count(*) AS filas, %s AS suma_id FROM %I.%I;',
+              c.relname,
+              CASE WHEN a.atttypid IN ('int2'::regtype, 'int4'::regtype, 'int8'::regtype, 'numeric'::regtype)
+                   THEN format('sum(%I)::numeric', a.attname)
+                   ELSE 'NULL::numeric' END,            -- sin clave primaria, o clave uuid/texto: solo recuento
+              n.nspname, c.relname)
 FROM   pg_class c
 JOIN   pg_namespace n ON n.oid = c.relnamespace
-JOIN   pg_index i ON i.indrelid = c.oid AND i.indisprimary
-JOIN   pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
+LEFT   JOIN pg_index i ON i.indrelid = c.oid AND i.indisprimary
+LEFT   JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
 WHERE  n.nspname = 'ventas' AND c.relkind IN ('r', 'p')
 ORDER  BY c.relname;
 -- Ejecutar el resultado en origen y destino (por ejemplo, con \gexec en psql) y comparar las salidas
@@ -261,15 +265,15 @@ SELECT pedido_id / 100000 AS bloque,
        sum(('x' || substr(md5(
              concat_ws('|',
                pedido_id,
-               cliente_id,
-               to_char(fecha AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS'),
-               to_char(total, 'FM999999999990.00'),
+               coalesce(cliente_id::text, '<NULL>'),
+               coalesce(to_char(fecha AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS'), '<NULL>'),
+               coalesce(to_char(total, 'FM999999999990.00'), '<NULL>'),
                coalesce(estado, '<NULL>'))), 1, 15))::bit(60)::bigint) AS hash_bloque
 FROM   ventas.pedidos
 GROUP  BY 1 ORDER BY 1;
 ```
 
-**Qué representa:** cada fila se normaliza (UTC con precisión fija, número con dos decimales, nulos explícitos), se calcula su MD5 y se suman los primeros 60 bits como entero; la suma es independiente del orden de lectura. Comparando las salidas de origen y destino por bloque, solo los bloques distintos requieren análisis fila a fila. `md5` se usa aquí como suma de control, no como protección criptográfica.
+**Qué representa:** cada fila se normaliza (UTC con precisión fija, número con dos decimales, nulos explícitos), se calcula su MD5 y se suman los primeros 60 bits como entero; la suma es independiente del orden de lectura. Comparando las salidas de origen y destino por bloque, solo los bloques distintos requieren análisis fila a fila. Todas las columnas que admiten nulos llevan `coalesce`: `concat_ws` omite los nulos, y sin él `(1, NULL, 5)` y `(1, 5, NULL)` darían el mismo texto. `md5` se usa aquí como suma de control, no como protección criptográfica.
 
 ### 6.3 Equivalente en Oracle para comparar con PostgreSQL
 
@@ -277,9 +281,9 @@ GROUP  BY 1 ORDER BY 1;
 SELECT TRUNC(pedido_id / 100000) AS bloque,
        COUNT(*) AS filas,
        SUM(TO_NUMBER(SUBSTR(STANDARD_HASH(
-             pedido_id || '|' || cliente_id || '|' ||
-             TO_CHAR(SYS_EXTRACT_UTC(CAST(fecha AS TIMESTAMP)), 'YYYY-MM-DD"T"HH24:MI:SS') || '|' ||
-             TO_CHAR(total, 'FM999999999990.00') || '|' ||
+             pedido_id || '|' || NVL(TO_CHAR(cliente_id), '<NULL>') || '|' ||
+             NVL(TO_CHAR(SYS_EXTRACT_UTC(CAST(fecha AS TIMESTAMP)), 'YYYY-MM-DD"T"HH24:MI:SS'), '<NULL>') || '|' ||
+             NVL(TO_CHAR(total, 'FM999999999990.00'), '<NULL>') || '|' ||
              NVL(estado, '<NULL>'), 'MD5'), 1, 15), 'XXXXXXXXXXXXXXX')) AS hash_bloque
 FROM   ventas.pedidos
 GROUP  BY TRUNC(pedido_id / 100000) ORDER BY 1;

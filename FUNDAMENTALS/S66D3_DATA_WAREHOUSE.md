@@ -252,7 +252,7 @@ CREATE TABLE ext_ventas_20261215 (
 ORGANIZATION EXTERNAL (
   TYPE ORACLE_LOADER DEFAULT DIRECTORY dir_cargas
   ACCESS PARAMETERS (RECORDS DELIMITED BY NEWLINE SKIP 1 FIELDS CSV WITH EMBEDDED
-                     (fecha DATE 'YYYY-MM-DD', tienda_id, producto_id, cliente_id, unidades, importe))
+                     (fecha CHAR(10) DATE_FORMAT DATE MASK "YYYY-MM-DD", tienda_id, producto_id, cliente_id, unidades, importe))
   LOCATION ('ventas_20261215.csv'))
 REJECT LIMIT 100;
 

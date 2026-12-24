@@ -247,7 +247,7 @@ El **presupuesto de errores** consumido orienta las decisiones: si se agota, se 
        ≈ 99,999 % (≈ 5,2 min/año)
    DCS etcd (3 nodos en 3 zonas, quórum) ..... ≈ 99,999 %
 
- Total en serie ≈ 0,9999 × 0,9999999 × 0,999999 × 0,99999 × 0,99999 ≈ 99,987 %  (~68 min/año)
+ Total en serie ≈ 0,9999 × 0,9999999 × 0,999999 × 0,99999 × 0,99999 ≈ 99,988 %  (~64 min/año)
  → el componente dominante es el balanceador gestionado: mejorar la base de datos no cambiaría el total.
 ```
 

@@ -213,10 +213,14 @@ ALTER TEXT SEARCH CONFIGURATION es_sin_acentos
 SELECT to_tsvector('es_sin_acentos', 'Las devoluciones tardías generaron reclamaciones');
 -- 'devolu':2 'gener':4 'reclam':5 'tardi':3
 
+-- Limitación: algunas reglas del stemmer español necesitan el acento
+SELECT to_tsvector('es_sin_acentos', 'devolución devoluciones');    -- 'devolu':2 'devolucion':1  (no coinciden)
+SELECT to_tsvector('spanish',        'devolución devoluciones');    -- 'devolu':1,2
+
 SELECT * FROM ts_debug('es_sin_acentos', 'devoluciones tardías');   -- diccionario aplicado a cada token
 ```
 
-**Qué representa:** una configuración propia que elimina acentos antes del stemming en español, de modo que "tardía" y "tardia" coinciden; `ts_debug` muestra cómo se procesa cada token.
+**Qué representa:** una configuración propia que elimina acentos antes del stemming en español, de modo que "tardía" y "tardia" coinciden; `ts_debug` muestra cómo se procesa cada token. Quitar el acento antes del stemming tiene un precio: «devolución» y «devoluciones» dejan de compartir raíz. Por eso los ejemplos siguientes indexan y consultan con **las dos** configuraciones: `spanish` (singular y plural con acentos) y `es_sin_acentos` (textos o búsquedas sin acentos).
 
 ### 6.2 Columna generada con pesos e índice GIN
 
@@ -227,7 +231,9 @@ CREATE TABLE incidencias (
   descripcion   text,
   creada        timestamptz NOT NULL DEFAULT now(),
   busqueda      tsvector GENERATED ALWAYS AS (
+                  setweight(to_tsvector('spanish',        coalesce(titulo, '')), 'A') ||
                   setweight(to_tsvector('es_sin_acentos', coalesce(titulo, '')), 'A') ||
+                  setweight(to_tsvector('spanish',        coalesce(descripcion, '')), 'C') ||
                   setweight(to_tsvector('es_sin_acentos', coalesce(descripcion, '')), 'C')
                 ) STORED
 );
@@ -239,7 +245,8 @@ CREATE INDEX incidencias_busqueda_gin ON incidencias USING gin (busqueda);
 ### 6.3 Búsqueda estilo buscador con ranking y resaltado
 
 ```sql
-WITH q AS (SELECT websearch_to_tsquery('es_sin_acentos', 'devolución tardía -reembolso') AS consulta),
+WITH q AS (SELECT websearch_to_tsquery('spanish',        'devolución tardía -reembolso')
+               || websearch_to_tsquery('es_sin_acentos', 'devolución tardía -reembolso') AS consulta),
 candidatos AS (
   SELECT i.incidencia_id, i.titulo, i.descripcion,
          ts_rank_cd(i.busqueda, q.consulta) AS relevancia
@@ -249,13 +256,13 @@ candidatos AS (
   ORDER  BY relevancia DESC
   LIMIT  20)
 SELECT c.incidencia_id, c.titulo, round(c.relevancia::numeric, 3) AS relevancia,
-       ts_headline('es_sin_acentos', c.descripcion, q.consulta,
+       ts_headline('spanish', c.descripcion, q.consulta,
                    'StartSel=<b>, StopSel=</b>, MaxFragments=2, MaxWords=20') AS fragmento
 FROM   candidatos c, q
 ORDER  BY c.relevancia DESC;
 ```
 
-**Qué representa:** la consulta del usuario en sintaxis libre (términos, exclusión con `-`, frases entre comillas), el ranking por densidad de cobertura, un filtro relacional que reduce candidatos y el resaltado aplicado solo a los 20 resultados finales.
+**Qué representa:** la consulta procesada con las dos configuraciones y unida con `||` (basta que coincida una), la consulta del usuario en sintaxis libre (términos, exclusión con `-`, frases entre comillas), el ranking por densidad de cobertura, un filtro relacional que reduce candidatos y el resaltado aplicado solo a los 20 resultados finales.
 
 ### 6.4 Búsqueda difusa y por subcadena con trigramas
 

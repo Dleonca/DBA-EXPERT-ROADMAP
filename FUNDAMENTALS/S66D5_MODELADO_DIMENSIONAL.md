@@ -332,13 +332,14 @@ SELECT to_char(s.fecha, 'YYYYMMDD')::int,
 FROM   staging.lineas_ticket s
 JOIN   dw.dim_producto p  ON p.codigo_producto = s.codigo_producto
                          AND s.fecha BETWEEN p.vigente_desde AND p.vigente_hasta
-JOIN   dw.dim_tienda   t  ON t.codigo_tienda = s.codigo_tienda AND t.es_vigente
+JOIN   dw.dim_tienda   t  ON t.codigo_tienda = s.codigo_tienda
+                         AND s.fecha BETWEEN t.vigente_desde AND t.vigente_hasta
 LEFT   JOIN dw.dim_cliente c ON c.codigo_cliente = s.codigo_cliente
                             AND s.fecha BETWEEN c.vigente_desde AND c.vigente_hasta
 LEFT   JOIN dw.dim_promocion pr ON pr.codigo_promocion = s.codigo_promocion;
 ```
 
-**Qué representa:** los hechos se asocian a la versión de cada dimensión **vigente en la fecha del hecho** (correcto también para hechos llegados tarde); los clientes no identificados (ventas anónimas) y las ventas sin promoción apuntan a miembros especiales en lugar de a nulos. Las uniones internas con producto y tienda deberían complementarse con una comprobación de filas rechazadas (claves sin correspondencia) para no perder hechos en silencio.
+**Qué representa:** los hechos se asocian a la versión de cada dimensión **vigente en la fecha del hecho** (correcto también para hechos llegados tarde; unir por `es_vigente` los asignaría a la versión actual, por ejemplo a la región nueva de una tienda); los clientes no identificados (ventas anónimas) y las ventas sin promoción apuntan a miembros especiales en lugar de a nulos. Las uniones internas con producto y tienda deberían complementarse con una comprobación de filas rechazadas (claves sin correspondencia) para no perder hechos en silencio.
 
 ### 6.4 Oracle: hechos particionados, bitmaps y restricciones RELY
 

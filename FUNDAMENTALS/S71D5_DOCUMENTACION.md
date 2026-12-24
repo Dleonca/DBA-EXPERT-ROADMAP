@@ -246,7 +246,7 @@ El SLO de bd-pedidos exige RPO 0 ante el fallo de un nodo (SLO-PED-03). Con una 
 (`FIRST 1`), su caída bloquea los commits o fuerza la degradación a asíncrono. Latencia p99 de commit actual: 3 ms.
 
 ## Decisión
-Tres réplicas en tres zonas con `synchronous_mode: quorum` de Patroni 4 (`ANY 1`), según S68D4.
+Tres nodos en tres zonas (un primario y dos réplicas) con `synchronous_mode: quorum` de Patroni 4 (`ANY 1`), según S68D4.
 
 ## Alternativas consideradas
 1. `FIRST 1` con `synchronous_mode_strict`: bloqueo de commits si cae la réplica síncrona.

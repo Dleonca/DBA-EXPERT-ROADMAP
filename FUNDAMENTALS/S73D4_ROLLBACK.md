@@ -255,6 +255,8 @@ La decisión compara **tiempo y riesgo** de ambas opciones; la regla por defecto
 CREATE PUBLICATION vuelta_pub FOR ALL TABLES;
 
 -- 2) Origen (PG 13): eliminar la publicación de ida no es necesario aún; crear suscripción inversa sin copia
+--    Si el origen se dejó en solo lectura con default_transaction_read_only, anularlo solo en esta sesión:
+SET default_transaction_read_only = off;
 CREATE SUBSCRIPTION vuelta_sub
   CONNECTION 'host=pg17-erp dbname=erp user=replicador sslmode=verify-full'
   PUBLICATION vuelta_pub

@@ -273,7 +273,8 @@ sslrootcert=/etc/postgresql/tls/ca-bd.crt sslcert=/etc/postgresql/tls/replica.cr
 ```
 
 ```bash
-psql "host=pg-erp-rw.example.com dbname=erp user=app_erp sslmode=verify-full sslrootcert=/etc/ssl/ca-bd.crt" \
+# app_erp presenta también su certificado de cliente (CN=app_erp): lo exige clientcert=verify-full
+psql "host=pg-erp-rw.example.com dbname=erp user=app_erp sslmode=verify-full sslrootcert=/etc/ssl/ca-bd.crt sslcert=/etc/app_erp/tls/app_erp.crt sslkey=/etc/app_erp/tls/app_erp.key" \
   -c "SELECT ssl, version, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
 ```
 

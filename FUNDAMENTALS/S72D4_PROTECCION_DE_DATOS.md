@@ -252,16 +252,24 @@ ALTER TABLE clientes FORCE ROW LEVEL SECURITY;              -- también para el 
 CREATE POLICY clientes_por_region ON clientes FOR SELECT TO rol_atencion
   USING (region = current_setting('app.region', true));
 
--- Vista con datos parcialmente enmascarados para soporte
+-- Vista con datos parcialmente enmascarados para soporte (lo ejecuta un administrador)
+-- La vista lee la tabla con los permisos de SU propietario: con FORCE, ese propietario también necesita una política
+CREATE ROLE vista_soporte NOLOGIN;
+GRANT SELECT (cliente_id, nombre, email, telefono) ON clientes TO vista_soporte;
+CREATE POLICY clientes_vista_soporte ON clientes FOR SELECT TO vista_soporte USING (true);
+
 CREATE VIEW soporte.clientes_v WITH (security_barrier) AS
 SELECT cliente_id, nombre,
        regexp_replace(email, '^(.).*(@.*)$', '\1***\2') AS email_mascara,
        '*****' || right(telefono, 4)                    AS telefono_mascara
 FROM   clientes;
+GRANT USAGE, CREATE ON SCHEMA soporte TO vista_soporte;
+ALTER VIEW soporte.clientes_v OWNER TO vista_soporte;
+GRANT USAGE ON SCHEMA soporte TO rol_soporte;
 GRANT SELECT ON soporte.clientes_v TO rol_soporte;
 ```
 
-**Qué representa:** la combinación de mínimo acceso por columnas, filtrado por filas según el contexto de la sesión y una vista de enmascarado para soporte; `FORCE ROW LEVEL SECURITY` evita que el propietario de la tabla eluda la política. La variable `app.region` la fija la aplicación en cada conexión (y no debe poder manipularla el usuario final).
+**Qué representa:** la combinación de mínimo acceso por columnas, filtrado por filas según el contexto de la sesión y una vista de enmascarado para soporte; `FORCE ROW LEVEL SECURITY` evita que el propietario de la tabla eluda las políticas, pero también le deja sin filas si ninguna política le corresponde: por eso la vista pertenece a un rol propio con acceso solo a las columnas necesarias, y los roles que escriben en la tabla necesitan sus propias políticas. La variable `app.region` la fija la aplicación en cada conexión (y no debe poder manipularla el usuario final).
 
 ### 6.3 Enmascaramiento con PostgreSQL Anonymizer
 
@@ -274,7 +282,11 @@ SECURITY LABEL FOR anon ON COLUMN clientes.nombre   IS 'MASKED WITH FUNCTION ano
 SECURITY LABEL FOR anon ON COLUMN clientes.email    IS 'MASKED WITH FUNCTION anon.fake_email()';
 SECURITY LABEL FOR anon ON COLUMN clientes.telefono IS 'MASKED WITH FUNCTION anon.partial(telefono, 0, $$*****$$, 4)';
 SECURITY LABEL FOR anon ON COLUMN clientes.fecha_nacimiento
-  IS 'MASKED WITH FUNCTION anon.generalize_daterange(fecha_nacimiento, $$decade$$)';
+  IS 'MASKED WITH VALUE NULL';
+
+-- Generalización: devuelve un rango (otro tipo de dato), así que se usa en una vista y no como regla de la columna
+CREATE VIEW clientes_estadistica AS
+SELECT segmento, anon.generalize_daterange(fecha_nacimiento, 'decade') AS decada_nacimiento FROM clientes;
 
 -- a) Enmascaramiento dinámico para un rol
 SECURITY LABEL FOR anon ON ROLE analista_externo IS 'MASKED';

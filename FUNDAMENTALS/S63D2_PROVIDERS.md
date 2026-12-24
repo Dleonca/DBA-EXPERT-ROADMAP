@@ -215,12 +215,14 @@ En entornos sin acceso a Internet (pipelines en redes aisladas), los proveedores
 
 | Proveedor/recurso | Argumentos típicos que fuerzan reemplazo |
 |---|---|
-| `aws_db_instance` | `identifier`, `engine`, `storage_encrypted`, `kms_key_id`, `availability_zone` (sin Multi-AZ), `db_name`, `username` |
+| `aws_db_instance` | `engine`, `storage_encrypted`, `kms_key_id`, `availability_zone` (sin Multi-AZ), `db_name`, `username` |
 | `aws_rds_cluster` | `cluster_identifier`, `engine`, `storage_encrypted`, `database_name` |
 | `azurerm_postgresql_flexible_server` | `name`, `location`, configuración de red (subred delegada), algunos parámetros de creación |
 | `oci_database_autonomous_database` | `db_name`, `compartment` (según versión), algunas opciones de despliegue |
 
 La lista exacta está en la documentación de cada recurso (marcados como "forces replacement" / "changing this forces a new resource"). El DBA debe conocerlos para el recurso que gestiona.
+
+En `aws_db_instance`, cambiar `identifier` **no** fuerza el reemplazo: el proveedor renombra la instancia. Aun así es un cambio delicado, porque el nombre forma parte del endpoint y las aplicaciones deben apuntar al nuevo.
 
 ### 5.4 Proveedores y Kubernetes
 

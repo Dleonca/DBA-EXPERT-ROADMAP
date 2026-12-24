@@ -176,7 +176,7 @@ Esto permite, por ejemplo, que el operador de PostgreSQL (S59) suba los backups 
 | `rds:DeleteDBSnapshot`, `backup:DeleteRecoveryPoint` | Eliminar backups | Separación de funciones; Vault Lock; cuenta de backup separada |
 | `rds:ModifyDBSnapshotAttribute` (compartir instantáneas) | Exfiltración de datos (instantánea compartida con otra cuenta o pública) | SCP que lo deniegue o restrinja; alertas |
 | `rds:RestoreDBInstanceFromDBSnapshot` / `RestoreDBInstanceToPointInTime` | Restaurar en una instancia accesible y leer los datos | Restringido; restauraciones solo en subredes controladas |
-| `rds:ModifyDBInstance` con `PubliclyAccessible` o `MasterUserPassword` | Exposición / toma de control | SCP/Config; alertas |
+| `rds:ModifyDBInstance` con `PubliclyAccessible` o `MasterUserPassword` | Exposición / toma de control | Permiso restringido; AWS Config; alertas (una SCP no puede filtrar esta acción por `PubliclyAccessible`) |
 | `kms:Decrypt`, `kms:ScheduleKeyDeletion`, cambios de política de clave | Acceso a datos cifrados / pérdida irreversible de backups | Custodios separados; política de clave restrictiva |
 | `secretsmanager:GetSecretValue` | Leer contraseñas de la base de datos | Solo la carga de trabajo que lo necesita |
 | `rds-db:connect` con comodines | Acceso a cualquier usuario de cualquier base de datos | Recursos concretos (`dbuser:<id>/<usuario>`) |
@@ -258,9 +258,11 @@ Evitar **usuarios compartidos** (varios DBAs con la misma cuenta): se pierde la 
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "SinInstanciasPublicas",
+      "Sid": "SinCrearInstanciasPublicas",
       "Effect": "Deny",
-      "Action": ["rds:CreateDBInstance", "rds:ModifyDBInstance"],
+      "Action": ["rds:CreateDBInstance", "rds:CreateDBInstanceReadReplica",
+                 "rds:RestoreDBInstanceFromDBSnapshot", "rds:RestoreDBInstanceFromS3",
+                 "rds:RestoreDBInstanceToPointInTime"],
       "Resource": "*",
       "Condition": { "Bool": { "rds:PubliclyAccessible": "true" } }
     },
@@ -282,7 +284,9 @@ Evitar **usuarios compartidos** (varios DBAs con la misma cuenta): se pierde la 
 }
 ```
 
-**Qué representa:** límites que ninguna identidad de las cuentas de la organización puede saltarse (ni siquiera administradores de la cuenta): no hay bases de datos públicas ni sin cifrar, y los recursos solo se crean en regiones de la UE (residencia de datos). Las claves de condición disponibles deben verificarse para cada acción.
+**Qué representa:** límites que ninguna identidad de las cuentas de la organización puede saltarse (ni siquiera administradores de la cuenta): no se pueden crear ni restaurar instancias públicas, no se pueden crear bases de datos sin cifrar y los recursos solo se crean en regiones de la UE (residencia de datos).
+
+**Límite de esta política:** no impide hacer pública una instancia **ya existente**. `rds:ModifyDBInstance` no admite la condición `rds:PubliclyAccessible`: si se añade a la regla, la denegación no se aplica y da una seguridad falsa. Ese caso se cubre con otras medidas: conceder `rds:ModifyDBInstance` a pocos roles, usar subredes sin ruta a Internet, detectar el cambio con la regla `rds-instance-public-access-check` de AWS Config y alertar sobre la llamada (ejemplo 6.5). Las claves de condición disponibles deben verificarse para cada acción en la referencia de autorización de AWS.
 
 ### 6.3 Rol personalizado de Azure para operadores de PostgreSQL
 

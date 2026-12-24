@@ -252,24 +252,23 @@ uptime; vmstat 1 3; iostat -x 1 2 | tail -n +4; df -h | grep -E 'pgdata|pg_wal|/
 ### 6.2 Encontrar el bloqueador raíz (PostgreSQL)
 
 ```sql
-WITH RECURSIVE cadena AS (
-  SELECT pid, pg_blocking_pids(pid) AS bloqueadores, 1 AS nivel
-  FROM   pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0
-  UNION ALL
-  SELECT a.pid, pg_blocking_pids(a.pid), c.nivel + 1
-  FROM   cadena c CROSS JOIN LATERAL unnest(c.bloqueadores) AS b(pid)
-  JOIN   pg_stat_activity a ON a.pid = b.pid
-  WHERE  c.nivel < 10)
+WITH esperas AS MATERIALIZED (                     -- cada sesión en espera, una sola vez
+  SELECT pid, pg_blocking_pids(pid) AS bloqueadores
+  FROM   pg_stat_activity
+  WHERE  wait_event_type = 'Lock'),
+bloqueos AS (
+  SELECT DISTINCT b.pid AS bloqueador, e.pid AS bloqueado
+  FROM   esperas e CROSS JOIN LATERAL unnest(e.bloqueadores) AS b(pid))
 SELECT a.pid, a.usename, a.application_name, a.state, now() - a.xact_start AS duracion_tx,
        a.wait_event_type, left(a.query, 100) AS consulta,
-       (SELECT count(*) FROM pg_stat_activity x WHERE a.pid = ANY (pg_blocking_pids(x.pid))) AS bloquea_directamente
+       (SELECT count(*) FROM bloqueos b WHERE b.bloqueador = a.pid) AS bloquea_directamente
 FROM   pg_stat_activity a
-WHERE  a.pid IN (SELECT pid FROM cadena)
-  AND  cardinality(pg_blocking_pids(a.pid)) = 0          -- no está bloqueado por nadie: es raíz
+WHERE  a.pid IN (SELECT bloqueador FROM bloqueos)        -- bloquea a alguien
+  AND  a.pid NOT IN (SELECT bloqueado FROM bloqueos)     -- y no está bloqueado por nadie: es raíz
 ORDER  BY bloquea_directamente DESC;
 ```
 
-**Qué representa:** en una tormenta de bloqueos, terminar sesiones al azar no resuelve nada: hay que encontrar la **raíz** (una sesión que bloquea y no está bloqueada), a menudo una transacción ociosa o un DDL esperando. Después: confirmar con la aplicación y `pg_terminate_backend(pid)`.
+**Qué representa:** en una tormenta de bloqueos, terminar sesiones al azar no resuelve nada: hay que encontrar la **raíz** (una sesión que bloquea y no está bloqueada), a menudo una transacción ociosa o un DDL esperando. Después: confirmar con la aplicación y `pg_terminate_backend(pid)`. No hace falta recorrer la cadena con una consulta recursiva: `pg_blocking_pids()` incluye también a quienes esperan delante en la cola, y el número de caminos crece tan rápido que la consulta puede no terminar con unas decenas de sesiones. Si aparece el PID 0 como bloqueador, es una transacción preparada (`pg_prepared_xacts`).
 
 ### 6.3 Diagnóstico con ASH (Oracle, Diagnostics Pack)
 
@@ -288,10 +287,10 @@ WHERE  sample_time > SYSTIMESTAMP - INTERVAL '15' MINUTE
 GROUP  BY sql_id, sql_plan_hash_value ORDER BY muestras DESC FETCH FIRST 5 ROWS ONLY;
 
 -- ¿Cambió el plan? historial por SQL_ID
-SELECT s.snap_id, TO_CHAR(n.begin_interval_time, 'DD HH24:MI') AS inicio, s.plan_hash_value,
+SELECT snap_id, TO_CHAR(n.begin_interval_time, 'DD HH24:MI') AS inicio, s.plan_hash_value,
        ROUND(s.elapsed_time_delta / NULLIF(s.executions_delta, 0) / 1000, 1) AS ms_por_ejec
 FROM   dba_hist_sqlstat s JOIN dba_hist_snapshot n USING (snap_id, dbid, instance_number)
-WHERE  s.sql_id = :sql_id ORDER BY s.snap_id;
+WHERE  s.sql_id = :sql_id ORDER BY snap_id;       -- las columnas de USING no llevan prefijo (ORA-25154)
 ```
 
 **Qué representa:** con ASH, cada segundo de actividad está muestreado: la distribución por evento indica la naturaleza del problema; la distribución por `SQL_ID` y plan señala la sentencia responsable; el historial de AWR revela si el plan cambió (regresión), en cuyo caso la mitigación es fijar el plan bueno con una línea base de planes.

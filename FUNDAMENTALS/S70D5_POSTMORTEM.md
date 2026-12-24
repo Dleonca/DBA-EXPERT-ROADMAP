@@ -266,7 +266,7 @@ Los incidentes de **seguridad** se publican con restricciones (información sens
    Operaciones fallidas ........ ~18 400 peticiones de pedidos (sondas y logs de la API); ~2 300 pedidos no completados,
                                  de los cuales ~1 900 se reintentaron con éxito en las 2 h siguientes
    Datos ....................... sin pérdida ni corrupción (transacciones abiertas revertidas)
-   SLO disponibilidad pedidos .. 99,95 % mensual → consumido el 65 % del presupuesto de errores del mes
+   SLO disponibilidad pedidos .. 99,95 % mensual → consumido el ~52 % del presupuesto de errores del mes (28 min × 40 % ≈ 11,2 de 21,6 min)
    Estimación económica ........ ~400 pedidos perdidos × ticket medio
 ```
 
@@ -292,13 +292,13 @@ grep -h "too many clients\|remaining connection slots" /var/lib/pgsql/17/data/lo
 
 ```sql
 -- Oracle (equivalente con ASH/AWR, Diagnostics Pack): sesiones por minuto durante el incidente
-SELECT TRUNC(sample_time, 'MI') AS minuto, COUNT(*) / 10 AS sesiones_activas_medias, wait_class
+SELECT TRUNC(sample_time, 'MI') AS minuto, COUNT(*) / 6 AS sesiones_activas_medias, wait_class
 FROM   dba_hist_active_sess_history
 WHERE  sample_time BETWEEN TIMESTAMP '2026-12-15 09:20:00' AND TIMESTAMP '2026-12-15 10:10:00'
 GROUP  BY TRUNC(sample_time, 'MI'), wait_class ORDER BY 1;
 ```
 
-**Qué representa:** el inicio real del impacto suele ser anterior a la alerta: los datos muestran que las sesiones `idle in transaction` empezaron a crecer a las 09:31 (un minuto después del despliegue), los errores a las 09:35 y la alerta a las 09:38; ese intervalo es el MTTD real y fundamenta una acción de detección. (En `DBA_HIST_ACTIVE_SESS_HISTORY` cada muestra representa 10 segundos, de ahí la división para obtener sesiones medias.)
+**Qué representa:** el inicio real del impacto suele ser anterior a la alerta: los datos muestran que las sesiones `idle in transaction` empezaron a crecer a las 09:31 (un minuto después del despliegue), los errores a las 09:35 y la alerta a las 09:38; ese intervalo es el MTTD real y fundamenta una acción de detección. (En `DBA_HIST_ACTIVE_SESS_HISTORY` hay una muestra cada 10 segundos, es decir, 6 por minuto: por eso se divide entre 6 para obtener la media de sesiones activas del minuto.)
 
 ### 6.3 Análisis de factores (queso suizo)
 
@@ -308,10 +308,10 @@ GROUP  BY TRUNC(sample_time, 'MI'), wait_class ORDER BY 1;
  Pruebas                          Sin prueba del camino de error con BD real         Prueba de integración del caso (Prevenir)
  Revisión de cambios              Cambio clasificado como menor, sin revisión DBA    Criterios de revisión para cambios con acceso a BD (Prevenir)
  Configuración de la BD           Sin idle_in_transaction_session_timeout            Parámetro a 5 min para el rol de la API (Prevenir/Mitigar)
- Pooler                           Sin límite de conexiones por servicio              max_db_connections por usuario en PgBouncer (Mitigar)
+ Pooler                           Sin límite de conexiones por servicio              max_user_connections en PgBouncer (Mitigar)
  Monitorización                   Alerta al 98 % de conexiones; sin alerta de idle   Umbral 85 % + alerta idle in transaction (Detectar)
  Respuesta                        Evidencias capturadas tarde (09:52)               Script de evidencias en el runbook del aviso (Responder)
- Qué funcionó bien                Reversión del despliegue en 3 min; comunicación cada 15 min
+ Qué funcionó bien                Reversión del despliegue en 7 min; comunicación cada 15 min
 ```
 
 **Qué representa:** en lugar de una única "causa raíz", el análisis identifica cada capa de defensa que falló y define acciones en varias de ellas; también registra lo que funcionó para conservarlo.

@@ -95,7 +95,7 @@ El testigo debe estar en un **dominio de fallo independiente** de los dos sitios
  3 zonas/sitios, 3 votantes (1 por zona)            → sobrevive a la pérdida de cualquier zona
  2 sitios, 3 votantes (2 + 1)                       → si cae el sitio con 2, se pierde el quórum
  2 sitios + testigo en un tercero (1 + 1 + 1)       → sobrevive a la pérdida de cualquier sitio
- 5 votantes en 3 zonas (2 + 2 + 1)                  → sobrevive a una zona caída + un nodo
+ 5 votantes en 3 zonas (2 + 2 + 1)                  → sobrevive a una zona caída o a dos nodos cualesquiera (no a una zona de 2 + otro nodo)
  2 regiones con N votantes, sin tercera ubicación   → imposible sobrevivir a la pérdida de la región "mayoritaria" de forma automática
 ```
 

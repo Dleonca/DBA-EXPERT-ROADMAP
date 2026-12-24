@@ -308,9 +308,17 @@ SELECT name, setting FROM pg_settings WHERE name IN ('shared_preload_libraries',
 -- Oracle: estado del keystore de TDE y tablespaces cifrados
 SELECT wrl_type, status, wallet_type FROM v$encryption_wallet;
 SELECT tablespace_name, encrypted FROM dba_tablespaces ORDER BY 1;
--- Oracle: conexiones con cifrado de red
-SELECT sid, network_service_banner FROM v$session_connect_info
-WHERE  network_service_banner LIKE '%Encryption%' OR network_service_banner LIKE '%TCPS%';
+-- Oracle: sesiones de usuario SIN cifrado nativo de red activo (las conexiones locales y las TLS también aparecen)
+-- El cifrado activo muestra el algoritmo: 'AES256 Encryption service adapter for Linux...'
+-- La línea 'Encryption service for Linux...' solo indica que el servicio está disponible
+SELECT s.sid, s.username, s.machine
+FROM   v$session s
+WHERE  s.type = 'USER'
+  AND  NOT EXISTS (SELECT 1 FROM v$session_connect_info c
+                   WHERE  c.sid = s.sid AND c.serial# = s.serial#
+                     AND  c.network_service_banner LIKE '%Encryption service adapter%');
+-- Oracle: protocolo de la sesión actual ('tcps' si usa TLS)
+SELECT SYS_CONTEXT('USERENV', 'NETWORK_PROTOCOL') AS protocolo FROM dual;
 ```
 
 **Qué representa:** comprobaciones automatizables que demuestran que los controles exigidos (cifrado en tránsito y en reposo, auditoría) están activos; ejecutadas periódicamente en toda la flota, alimentan el panel de cumplimiento.

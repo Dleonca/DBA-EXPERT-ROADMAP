@@ -281,15 +281,15 @@ CREATE SUBSCRIPTION sub_desde_eu
 ```text
 GDSCTL> add gdspool -gdspool erp_pool
 GDSCTL> add region -region europa,america
-GDSCTL> add database -connect db-mad:1521/erp_mad -region europa -gdspool erp_pool
-GDSCTL> add database -connect db-fra:1521/erp_fra -region europa -gdspool erp_pool
-GDSCTL> add brokerconfig -connect db-mad:1521/erp_mad -region europa -gdspool erp_pool   # configuración Data Guard
-GDSCTL> add service -gdspool erp_pool -service erp_rw -role PRIMARY -preferred_all -failover_primary
+# Añade el primario y sus standbys; el grupo debe estar vacío (no usar antes 'add database'). -region: solo la del primario
+GDSCTL> add brokerconfig -connect db-mad:1521/erp_mad -region europa -gdspool erp_pool
+GDSCTL> modify database -database erp_fra -gdspool erp_pool -region europa               # región de la standby
+GDSCTL> add service -gdspool erp_pool -service erp_rw -role PRIMARY -preferred_all
 GDSCTL> add service -gdspool erp_pool -service erp_ro -role PHYSICAL_STANDBY -preferred_all -lag 30 -locality LOCAL_ONLY -region_failover
 GDSCTL> start service -gdspool erp_pool -service erp_rw,erp_ro
 ```
 
-**Qué representa:** servicios globales que siguen al rol (el servicio de escritura siempre en el primario, esté donde esté tras un failover) y un servicio de lectura servido por standbys de la región del cliente con un **retraso máximo** aceptable (30 s); si una standby supera el retraso, deja de recibir conexiones. Requiere licencia de Active Data Guard o GoldenGate; las opciones exactas dependen de la versión de GDS.
+**Qué representa:** servicios globales que siguen al rol (el servicio de escritura siempre en el primario, esté donde esté tras un failover) y un servicio de lectura servido por standbys de la región del cliente con un **retraso máximo** aceptable (30 s); si una standby supera el retraso, deja de recibir conexiones. La opción `-failover_primary` solo se admite con el rol `PHYSICAL_STANDBY` y permitiría que el servicio de lectura pasara al primario. Requiere licencia de Active Data Guard o GoldenGate; las opciones exactas dependen de la versión de GDS.
 
 ### 6.4 Aurora Global Database: failover y switchover gestionados
 

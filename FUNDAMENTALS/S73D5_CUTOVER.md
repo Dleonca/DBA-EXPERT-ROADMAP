@@ -260,7 +260,7 @@ Solo tras estas verificaciones se **abre a los usuarios** y se comunica el fin d
 | 8 | T+00:10 | Sincronizar secuencias (script `seq_sync_v3.sql`) | DBA destino | 214 secuencias ajustadas, sin errores | 1 min |
 | 9 | T+00:11 | Validación crítica (recuentos de control y hash de 12 tablas críticas) | DBA / Validador | 0 diferencias | 5 min |
 | **D1** | T+00:16 | **Decisión: abrir el destino** (criterios: pasos 7–9 OK) | **Resp. corte + Líder técnico** | Decisión registrada | — |
-| 10 | T+00:17 | Crear replicación inversa (`vuelta_sub`) y retirar `mig_sub` | DBA destino/origen | `vuelta_sub` activa | 3 min |
+| 10 | T+00:17 | Crear replicación inversa (`vuelta_sub`; en el origen, con `SET default_transaction_read_only = off` solo en esa sesión, S73D4) y retirar `mig_sub` | DBA destino/origen | `vuelta_sub` activa | 3 min |
 | 11 | T+00:20 | Cambiar backend de PgBouncer a pg17, `RELOAD`, `RESUME` | DBA destino | `SHOW SERVERS` → pg17 | 1 min |
 | 12 | T+00:21 | Activar trabajos e integraciones en el destino | DBA destino / Integraciones | Lista activada | 5 min |
 | 13 | T+00:26 | Transacciones de prueba y pruebas de humo de negocio | Validadores de negocio | Casos críticos OK | 15 min |
@@ -330,9 +330,9 @@ SELECT current_scn FROM v$database;   -- repetir y comparar
 
 ```text
  INFORME DE CORTE — MIG-ERP (PostgreSQL 13 → 17)
- Ventana: 02:00–04:00 · Interrupción de escrituras real: 18 min (ensayo: 21 min) · Lecturas: sin interrupción
+ Ventana: 02:00–04:00 · Interrupción de escrituras para los usuarios: 47 min (ensayo: 45 min) · Lecturas: sin interrupción
  Desviaciones: paso 9 (validación) +2 min por revalidación de un bloque con fila en vuelo (falso positivo)
- Decisiones: D1 02:16 continuar · D2 02:41 abrir a usuarios
+ Decisiones: D1 02:18 continuar · D2 02:43 abrir a usuarios (servicio disponible 02:47)
  Pérdida de datos: ninguna (validación posterior completa D+1 sin diferencias)
  Hipercuidado: 14 días; 6 incidencias (0 SEV1/SEV2); 1 regresión de plan corregida
  Punto de no retorno: D+14 (comité 01/03) — replicación inversa retirada, origen apagado, backup final archivado (7 años)

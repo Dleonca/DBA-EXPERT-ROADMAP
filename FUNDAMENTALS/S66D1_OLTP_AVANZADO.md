@@ -222,15 +222,27 @@ RETURNING c.id, c.payload;
 ```
 
 ```sql
--- Oracle
-SELECT id, payload FROM cola_tareas
-WHERE  estado = 'PENDIENTE'
-ORDER  BY prioridad, id
-FETCH FIRST 10 ROWS ONLY
-FOR UPDATE SKIP LOCKED;
+-- Oracle: cursor con SKIP LOCKED; el límite se aplica al leer, no en la consulta
+DECLARE
+  CURSOR c_tareas IS
+    SELECT id FROM cola_tareas
+    WHERE  estado = 'PENDIENTE'
+    ORDER  BY prioridad, id
+    FOR UPDATE SKIP LOCKED;
+  TYPE t_ids IS TABLE OF cola_tareas.id%TYPE;
+  v_ids t_ids;
+BEGIN
+  OPEN c_tareas;
+  FETCH c_tareas BULK COLLECT INTO v_ids LIMIT 10;
+  FORALL i IN 1 .. v_ids.COUNT
+    UPDATE cola_tareas SET estado = 'EN_CURSO', tomada_en = SYSTIMESTAMP WHERE id = v_ids(i);
+  CLOSE c_tareas;
+  COMMIT;
+END;
+/
 ```
 
-**Qué representa:** el patrón estándar para colas en tablas: cada trabajador bloquea filas distintas y salta las bloqueadas por otros, sin esperas ni doble procesamiento. Requiere un índice que soporte el filtro y el orden (`(estado, prioridad, id)` o índice parcial `WHERE estado = 'PENDIENTE'` en PostgreSQL). En Oracle, la combinación de `FETCH FIRST` y `FOR UPDATE` tiene restricciones según la versión; una alternativa habitual es procesar un cursor con `FOR UPDATE SKIP LOCKED` y limitar en la aplicación.
+**Qué representa:** el patrón estándar para colas en tablas: cada trabajador bloquea filas distintas y salta las bloqueadas por otros, sin esperas ni doble procesamiento. Requiere un índice que soporte el filtro y el orden (`(estado, prioridad, id)` o índice parcial `WHERE estado = 'PENDIENTE'` en PostgreSQL). En Oracle no se puede combinar `FETCH FIRST` con `FOR UPDATE` (restricción documentada en 19c): por eso se abre un cursor con `FOR UPDATE SKIP LOCKED` y se leen solo 10 filas. Tampoco sirve filtrar con `ROWNUM <= 10`: el límite se aplicaría antes de saltar las filas bloqueadas y un trabajador podría quedarse sin tareas aunque las hubiera.
 
 ### 6.2 Bloqueo optimista con columna de versión
 

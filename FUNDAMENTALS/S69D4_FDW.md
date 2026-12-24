@@ -305,14 +305,14 @@ CREATE SERVER ora_erp FOREIGN DATA WRAPPER oracle_fdw
 CREATE USER MAPPING FOR migrador SERVER ora_erp OPTIONS (user 'MIG_LECTOR', password '********');
 
 CREATE SCHEMA ora;
-IMPORT FOREIGN SCHEMA "VENTAS" LIMIT TO ("CLIENTES", "PEDIDOS") FROM SERVER ora_erp INTO ora;
+IMPORT FOREIGN SCHEMA "VENTAS" LIMIT TO (clientes, pedidos) FROM SERVER ora_erp INTO ora;
 
 -- Carga en PostgreSQL con filtro delegado a Oracle
 INSERT INTO public.pedidos (pedido_id, cliente_id, fecha, total)
 SELECT pedido_id, cliente_id, fecha, total FROM ora.pedidos WHERE fecha >= DATE '2026-01-01';
 ```
 
-**Qué representa:** el uso clásico en migraciones (S64): PostgreSQL lee de Oracle a través del cliente de Oracle (Instant Client) que `oracle_fdw` necesita en el servidor; el filtro se envía a Oracle. Los nombres de Oracle en mayúsculas deben citarse en `IMPORT FOREIGN SCHEMA`. Las opciones exactas dependen de la versión de `oracle_fdw`.
+**Qué representa:** el uso clásico en migraciones (S64): PostgreSQL lee de Oracle a través del cliente de Oracle (Instant Client) que `oracle_fdw` necesita en el servidor; el filtro se envía a Oracle. En `IMPORT FOREIGN SCHEMA`, el esquema de Oracle se cita en mayúsculas, pero las tablas de `LIMIT TO` se escriben como quedarán en PostgreSQL (por defecto, en minúsculas). Las opciones exactas dependen de la versión de `oracle_fdw`.
 
 ### 6.5 Database link en Oracle (comparación)
 

@@ -263,7 +263,8 @@ pg-erp.example.com:5432:*:{{ .Data.username }}:{{ .Data.password }}
 
 ```bash
 # Unidad systemd de la herramienta (S53D5)
-Environment=PGPASSFILE=/run/vault/pgpass_erp_backup      # archivo 0600 en tmpfs, gestionado por Vault Agent
+# Archivo 0600 en tmpfs, gestionado por Vault Agent (systemd no admite comentarios al final de una línea)
+Environment=PGPASSFILE=/run/vault/pgpass_erp_backup
 ExecStart=/opt/dba/bin/backup_logico.sh
 ```
 

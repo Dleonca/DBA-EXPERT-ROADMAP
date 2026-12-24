@@ -268,9 +268,15 @@ Las medias ocultan la variabilidad: revisar también medianas, percentiles y los
 ```bash
 #!/usr/bin/env bash
 # evidencias_pg.sh — instantánea de diagnóstico antes de acciones destructivas
-set -euo pipefail
-DIR=/var/tmp/incidente_$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$DIR"
-PSQL="psql -X -At -v ON_ERROR_STOP=0"
+set -uo pipefail                       # sin -e: si una captura falla, las demás continúan
+DIR=/var/tmp/incidente_$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$DIR" || exit 1
+PGDATA=${PGDATA:-/var/lib/pgsql/17/data}
+export PGCONNECT_TIMEOUT=5            # no esperar indefinidamente si la base de datos no responde
+PSQL="psql -X -At"
+exec 2> >(tee "$DIR/errores.txt" >&2)   # queda constancia de lo que no se pudo capturar
+
+# Sistema en segundo plano: no depende de la base de datos
+{ uptime; free -m; df -h; vmstat 1 5; iostat -x 1 3; } > "$DIR/sistema.txt" 2>&1 & SISTEMA=$!
 
 $PSQL -c "COPY (SELECT now(), * FROM pg_stat_activity) TO STDOUT WITH CSV HEADER" > "$DIR/activity.csv"
 $PSQL -c "COPY (SELECT l.*, pg_blocking_pids(l.pid) AS bloqueadores FROM pg_locks l) TO STDOUT WITH CSV HEADER" > "$DIR/locks.csv"
@@ -279,12 +285,12 @@ $PSQL -c "COPY (SELECT * FROM pg_replication_slots) TO STDOUT WITH CSV HEADER" >
 $PSQL -c "COPY (SELECT * FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 200) TO STDOUT WITH CSV HEADER" > "$DIR/statements.csv" || true
 $PSQL -c "SELECT count(*), state FROM pg_stat_activity GROUP BY state" > "$DIR/resumen_estados.txt"
 du -sh "$PGDATA/pg_wal" > "$DIR/pg_wal_tam.txt" 2>&1 || true
-{ uptime; free -m; df -h; vmstat 1 5; iostat -x 1 3; } > "$DIR/sistema.txt" 2>&1 || true
 cp "$PGDATA"/log/postgresql-*.log "$DIR/" 2>/dev/null || true
+wait "$SISTEMA"
 echo "Evidencias en $DIR"
 ```
 
-**Qué representa:** un script preparado de antemano (parte del runbook) que en menos de un minuto conserva el estado de sesiones, bloqueos, replicación, consultas y sistema; tras el reinicio o la mitigación, esa información permite el diagnóstico y el postmortem. Debe ejecutarse con un rol de monitorización (`pg_monitor`) y no debe depender de que la base de datos acepte muchas conexiones (reservar conexiones con `superuser_reserved_connections` o `reserved_connections` en PG 16+).
+**Qué representa:** un script preparado de antemano (parte del runbook) que en menos de un minuto conserva el estado de sesiones, bloqueos, replicación, consultas y sistema; las capturas son independientes, de modo que si la base de datos no acepta conexiones se guardan igualmente los datos del sistema y los logs; tras el reinicio o la mitigación, esa información permite el diagnóstico y el postmortem. Debe ejecutarse con un rol de monitorización (`pg_monitor`) y no debe depender de que la base de datos acepte muchas conexiones (reservar conexiones con `superuser_reserved_connections` o `reserved_connections` en PG 16+).
 
 ### 6.3 Captura de evidencias en Oracle
 

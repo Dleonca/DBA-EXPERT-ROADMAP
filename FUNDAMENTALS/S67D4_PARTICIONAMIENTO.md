@@ -96,7 +96,7 @@ La poda falla si el predicado aplica funciones sobre la clave (`WHERE date_trunc
 |---|---|---|
 | Crear partición | `CREATE TABLE ... PARTITION OF ... FOR VALUES ...` | Bloqueo breve de la tabla padre |
 | Adjuntar tabla existente | `ALTER TABLE ... ATTACH PARTITION ... FOR VALUES ...` | Valida los datos salvo que exista un `CHECK` equivalente (S66D3) |
-| Separar | `ALTER TABLE ... DETACH PARTITION ... [CONCURRENTLY]` | `CONCURRENTLY` (PG 14+) sin bloquear consultas |
+| Separar | `ALTER TABLE ... DETACH PARTITION ... [CONCURRENTLY]` | `CONCURRENTLY` (PG 14+) sin bloquear consultas; no se admite si existe una partición `DEFAULT` |
 | Eliminar | `DROP TABLE particion` | Instantáneo |
 | Dividir / fusionar | No hay comandos nativos (en las versiones actuales) | Crear nuevas particiones y mover datos |
 | Automatizar | **pg_partman** (creación anticipada y retención), `pg_cron` | — |
@@ -306,12 +306,18 @@ ALTER TABLE facturas MODIFY PARTITION BY RANGE (fecha) INTERVAL (NUMTOYMINTERVAL
 ### 6.4 Separar una partición sin bloquear las consultas (PostgreSQL 14+)
 
 ```sql
+-- Caso A: la tabla NO tiene partición DEFAULT
 ALTER TABLE eventos DETACH PARTITION eventos_2025_12 CONCURRENTLY;   -- no puede ejecutarse dentro de una transacción
+
+-- Caso B: la tabla tiene partición DEFAULT (como eventos_default en 6.1): CONCURRENTLY da error
+SET lock_timeout = '3s';                                             -- no hacer cola indefinidamente: si falla, reintentar
+ALTER TABLE eventos DETACH PARTITION eventos_2025_12;                -- bloqueo fuerte, pero muy breve
+
 -- Exportar a almacenamiento de archivo (por ejemplo, COPY a Parquet mediante herramientas) y después:
 DROP TABLE eventos_2025_12;
 ```
 
-**Qué representa:** el archivado de datos antiguos sin bloqueos que afecten a las consultas sobre la tabla (el `DETACH` normal toma un bloqueo fuerte); si se interrumpe, la partición queda en estado "pendiente de separar" y se completa con `ALTER TABLE ... DETACH PARTITION ... FINALIZE`.
+**Qué representa:** el archivado de datos antiguos sin bloqueos que afecten a las consultas sobre la tabla (el `DETACH` normal toma un bloqueo fuerte); si se interrumpe, la partición queda en estado "pendiente de separar" y se completa con `ALTER TABLE ... DETACH PARTITION ... FINALIZE`. Si existe una partición por defecto, PostgreSQL rechaza la opción (`cannot detach partitions concurrently when a default partition exists`): se usa el `DETACH` normal con `lock_timeout` en un momento de poca carga, o se diseña la tabla sin partición por defecto, creando las particiones futuras con antelación.
 
 ### 6.5 Diagnóstico de la poda
 

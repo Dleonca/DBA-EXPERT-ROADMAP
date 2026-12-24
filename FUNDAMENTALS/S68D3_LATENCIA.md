@@ -86,7 +86,7 @@ Ninguna optimización de software reduce este mínimo: solo se puede **reducir e
 | p95 / p99 / p99,9 | La **latencia de cola**: lo que sufren 1 de cada 20, 100 o 1 000 peticiones |
 | Máximo | Valores atípicos (pausas, bloqueos, failovers) |
 
-- Una petición de usuario que hace **N llamadas** a la base de datos sufre la cola con más frecuencia: con 100 llamadas por petición, casi todas las peticiones incluyen al menos una llamada de p99.
+- Una petición de usuario que hace **N llamadas** a la base de datos sufre la cola con más frecuencia: con 100 llamadas independientes por petición, cerca del 63 % de las peticiones incluye al menos una del 1 % más lento (1 − 0,99¹⁰⁰).
 - Causas típicas de cola: esperas de bloqueos, checkpoints, autovacuum/E/S de fondo, GC de la aplicación, colas en el pool, retransmisiones de red, réplicas síncronas lentas.
 - Los SLO de latencia se expresan con percentiles (S67D3).
 
@@ -249,7 +249,7 @@ INSERT INTO prueba_lat (v) VALUES (random());
 EOF
 for nivel in local remote_write on remote_apply; do
   PGOPTIONS="-c synchronous_commit=$nivel" \
-    pgbench -n -c 8 -T 60 -f /tmp/insert.sql --progress=0 -r erp | grep -E 'latency average|tps'
+    pgbench -n -c 8 -T 60 -f /tmp/insert.sql -r erp | grep -E 'latency average|tps'
 done
 ```
 

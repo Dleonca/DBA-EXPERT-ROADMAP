@@ -275,9 +275,9 @@ SELECT name, value, time_computed FROM v$dataguard_stats WHERE name IN ('apply l
 ### 6.5 Conflicto en replicación multilíder con LWW (lo que se pierde)
 
 ```text
- Región A (10:00:00.120, reloj adelantado 300 ms): UPDATE stock SET cantidad = 5  WHERE id = 1
+ Región A (10:00:00.120, reloj atrasado 300 ms):  UPDATE stock SET cantidad = 5  WHERE id = 1
  Región B (10:00:00.200, reloj correcto):          UPDATE stock SET cantidad = 7  WHERE id = 1
- Resolución last-write-wins por marca temporal: gana B (0.200 > 0.120)... aunque en tiempo real A ocurrió después
+ Resolución last-write-wins por marca temporal: gana B (0.200 > 0.120)... aunque en tiempo real A ocurrió después (10:00:00.420)
  Resultado: la actualización de A se pierde sin error.
 ```
 

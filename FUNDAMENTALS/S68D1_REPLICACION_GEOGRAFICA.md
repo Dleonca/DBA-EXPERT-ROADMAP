@@ -284,7 +284,10 @@ SELECT name, value, unit, time_computed FROM v$dataguard_stats
 WHERE  name IN ('transport lag', 'apply lag', 'apply finish time');
 
 -- En el primario: destino remoto y errores de transporte
-SELECT dest_id, destination, status, error, gap_status FROM v$archive_dest_status WHERE target = 'STANDBY';
+SELECT s.dest_id, s.destination, s.status, s.error, s.gap_status
+FROM   v$archive_dest_status s
+JOIN   v$archive_dest d ON d.dest_id = s.dest_id      -- TARGET solo está en V$ARCHIVE_DEST
+WHERE  d.target = 'STANDBY';
 ```
 
 **Qué representa:** separar el retraso de **transporte** (red, ancho de banda) del de **aplicación** (capacidad de la standby) para diagnosticar dónde actuar, y detectar huecos de redo pendientes.

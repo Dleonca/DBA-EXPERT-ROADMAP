@@ -138,7 +138,7 @@ Dividir en **configuraciones raíz** pequeñas (por entorno y componente) limita
 
 1. **Refresh**: Terraform consulta a la API el estado real de cada recurso del estado.
 2. **Comparación**: compara la configuración con el estado actualizado.
-3. **Acciones** por recurso: crear, actualizar en el sitio, **reemplazar** (si cambia un argumento que la API no permite modificar, como el identificador, la zona o el cifrado de una base de datos) o destruir.
+3. **Acciones** por recurso: crear, actualizar en el sitio, **reemplazar** (si cambia un argumento que la API no permite modificar, como el motor, la zona o el cifrado de una base de datos) o destruir.
 4. Muestra el plan con los atributos afectados; los valores desconocidos hasta aplicar aparecen como `(known after apply)`.
 
 **Para bases de datos, la acción `-/+` (reemplazar) significa destruir la base de datos y crear otra vacía**: es el riesgo principal de gestionar bases de datos con Terraform.

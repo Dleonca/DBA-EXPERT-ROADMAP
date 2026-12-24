@@ -456,10 +456,11 @@ deny contains msg if {
 
 ```bash
 terraform show -json plan.out > plan.json
-conftest test plan.json --policy politicas/
+# --namespace es necesario: por defecto, Conftest solo evalúa las reglas del paquete "main"
+conftest test plan.json --policy politicas/ --namespace terraform.bases_datos
 ```
 
-**Qué representa:** reglas de la organización aplicadas a **cualquier** plan (use o no los módulos estándar): sin bases de datos sin cifrar o públicas, y alerta bloqueante ante eliminaciones o reemplazos de bases de datos. Se ejecuta en el pipeline entre `plan` y `apply` (S63D1).
+**Qué representa:** reglas de la organización aplicadas a **cualquier** plan (use o no los módulos estándar): sin bases de datos sin cifrar o públicas, y alerta bloqueante ante eliminaciones o reemplazos de bases de datos. Se ejecuta en el pipeline entre `plan` y `apply` (S63D1). Sin `--namespace` (o `--all-namespaces`), Conftest no evaluaría estas reglas y el control no bloquearía nada. Por eso conviene probar también la política con un plan que **deba fallar**.
 
 ### 6.5 Módulo equivalente para Oracle Autonomous Database (interfaz)
 

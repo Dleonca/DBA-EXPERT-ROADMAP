@@ -263,7 +263,8 @@ sudo dnf install -y postgresql18-contrib pg_cron_18 pgvector_18
 ```
 
 ```sql
-ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements, pg_cron';
+-- Un literal por biblioteca: 'a, b' en una sola cadena se guarda como un único nombre y el servidor no arranca
+ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements', 'pg_cron';
 ALTER SYSTEM SET cron.database_name = 'erp';
 -- reiniciar el servidor (con Patroni: patronictl edit-config + restart controlado)
 

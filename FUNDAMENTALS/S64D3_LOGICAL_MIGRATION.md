@@ -269,14 +269,18 @@ SELECT pg_current_wal_lsn(), confirmed_flush_lsn FROM pg_replication_slots WHERE
 ALTER SUBSCRIPTION sub_migra DISABLE;
 
 -- 4. DESTINO: crear el slot de retorno AHORA (antes de abrir escrituras) y, en el ORIGEN, habilitar la suscripción inversa
+SET default_transaction_read_only = off;          -- en el origen: una sesión nueva hereda el solo lectura del paso 1
 ALTER SUBSCRIPTION sub_retorno ENABLE;            -- ejecutado en el origen
-ALTER DATABASE erp SET default_transaction_read_only = off;   -- en el origen, para que la suscripción pueda escribir
-                                                               -- (las aplicaciones ya no apuntan al origen)
+-- (la suscripción aplica cambios aunque la base de datos siga en solo lectura para las sesiones nuevas)
 
 -- 5. Redirigir las aplicaciones al destino (DNS/configuración) y pruebas de humo
+
+-- 6. ORIGEN: retirar el solo lectura solo si hay que volver atrás, con las escrituras del destino ya detenidas
+--    SET default_transaction_read_only = off;
+--    ALTER DATABASE erp SET default_transaction_read_only = off;
 ```
 
-**Qué representa:** el orden importa: el slot de retorno se crea en el destino **antes** de que reciba la primera escritura de las aplicaciones, de modo que la suscripción inversa (sin copia inicial) recibe todos los cambios posteriores; si hay que volver atrás, el origen está al día. Es un procedimiento delicado: ensayarlo completo, incluida la vuelta atrás. El parámetro `default_transaction_read_only` a nivel de base de datos afecta solo a las sesiones nuevas.
+**Qué representa:** el orden importa: el slot de retorno se crea en el destino **antes** de que reciba la primera escritura de las aplicaciones, de modo que la suscripción inversa (sin copia inicial) recibe todos los cambios posteriores; si hay que volver atrás, el origen está al día. Es un procedimiento delicado: ensayarlo completo, incluida la vuelta atrás. El parámetro `default_transaction_read_only` a nivel de base de datos afecta solo a las sesiones nuevas: por eso los pasos 4 y 6 empiezan con un `SET` en la propia sesión, sin el cual `ALTER SUBSCRIPTION` y `ALTER DATABASE` fallarían con `cannot execute ... in a read-only transaction`.
 
 ### 6.5 `pg_createsubscriber`: de réplica física a suscriptor lógico (PG 17+)
 

@@ -296,9 +296,13 @@ EXEC DBMS_REDEFINITION.START_REDEF_TABLE('VENTAS', 'PEDIDOS', 'PEDIDOS_INT');
 DECLARE n PLS_INTEGER;
 BEGIN
   DBMS_REDEFINITION.COPY_TABLE_DEPENDENTS('VENTAS', 'PEDIDOS', 'PEDIDOS_INT',
-    copy_indexes => DBMS_REDEFINITION.CONS_ORIG_PARAMS, num_errors => n);
+    copy_indexes => DBMS_REDEFINITION.CONS_ORIG_PARAMS,
+    ignore_errors => TRUE, num_errors => n);     -- la clave primaria ya existe en PEDIDOS_INT: su copia da error
 END;
 /
+-- Revisar antes de terminar: solo deben aparecer los errores de la clave primaria y su índice
+SELECT object_type, object_name, base_table_name, ddl_txt FROM dba_redefinition_errors;
+
 EXEC DBMS_REDEFINITION.SYNC_INTERIM_TABLE('VENTAS', 'PEDIDOS', 'PEDIDOS_INT');
 EXEC DBMS_REDEFINITION.FINISH_REDEF_TABLE('VENTAS', 'PEDIDOS', 'PEDIDOS_INT');   -- bloqueo breve al final
 ```
@@ -331,9 +335,9 @@ db-lint:
   script:
     - |
       for f in $(git diff --name-only origin/main -- db/migrations/*.sql); do
-        grep -qiP 'CREATE (UNIQUE )?INDEX (?!CONCURRENTLY)' "$f" && echo "ERROR $f: índice sin CONCURRENTLY" && exit 1
-        grep -qiE 'ALTER TABLE' "$f" && ! grep -qi 'lock_timeout' "$f" && echo "ERROR $f: ALTER TABLE sin lock_timeout" && exit 1
-        grep -qiE 'ALTER COLUMN .* TYPE' "$f" && echo "AVISO $f: cambio de tipo (posible reescritura): revisión DBA obligatoria"
+        if grep -qiP 'CREATE (UNIQUE )?INDEX (?!CONCURRENTLY)' "$f"; then echo "ERROR $f: índice sin CONCURRENTLY"; exit 1; fi
+        if grep -qiE 'ALTER TABLE' "$f" && ! grep -qi 'lock_timeout' "$f"; then echo "ERROR $f: ALTER TABLE sin lock_timeout"; exit 1; fi
+        if grep -qiE 'ALTER COLUMN .* TYPE' "$f"; then echo "AVISO $f: cambio de tipo (posible reescritura): revisión DBA obligatoria"; fi
       done
 db-test:
   services: [postgres:18]
