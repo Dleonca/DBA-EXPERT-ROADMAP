@@ -49,7 +49,7 @@ La sintaxis corta `-v origen:destino[:opciones]` crea un volumen con nombre si e
 | `docker volume ls` | Listar |
 | `docker volume inspect <nombre>` | Detalles (punto de montaje en el anfitrión, controlador, etiquetas) |
 | `docker volume rm <nombre>` | Eliminar (**datos incluidos**) |
-| `docker volume prune` | Eliminar volúmenes no usados por ningún contenedor (**peligroso**: incluye volúmenes de bases de datos detenidas y eliminadas) |
+| `docker volume prune` | Eliminar los volúmenes **anónimos** no usados por ningún contenedor; con `-a` (`--all`), también los volúmenes **con nombre** (**peligroso**: incluye los de bases de datos cuyo contenedor se eliminó). Antes de Docker 23 eliminaba ambos por defecto |
 | `docker rm -v <c>` | Eliminar el contenedor **y sus volúmenes anónimos** |
 
 ### 2.3 Capa de escritura frente a volumen
@@ -158,8 +158,8 @@ El hecho de que los datos estén en un volumen **no** cambia los principios de b
 | `docker rm <c>` | Elimina el contenedor; los **volúmenes con nombre** se conservan |
 | `docker rm -v <c>` | Elimina también los **volúmenes anónimos** |
 | `docker run --rm` sin volumen con nombre | Los datos desaparecen al detenerse |
-| `docker volume prune` | Elimina volúmenes **no usados** por ningún contenedor (existente) |
-| `docker system prune --volumes` | Ídem, junto con otros recursos |
+| `docker volume prune` | Elimina los volúmenes **anónimos** no usados por ningún contenedor existente; con `-a`, también los volúmenes **con nombre** (antes de Docker 23, ambos por defecto) |
+| `docker system prune --volumes` | Elimina los contenedores detenidos y otros recursos no usados, además de los volúmenes **anónimos** que queden sin usar |
 | `docker compose down -v` | Elimina los volúmenes del proyecto (día 5) |
 
 Medidas: volúmenes **con nombre** y **etiquetados** (`--label proyecto=erp-lab`), nunca `prune` sin filtros en anfitriones con bases de datos, y backups.

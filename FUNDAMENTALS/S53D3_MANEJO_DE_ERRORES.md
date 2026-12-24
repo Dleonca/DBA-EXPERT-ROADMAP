@@ -310,8 +310,9 @@ retry() {
   local intentos="$1" espera="$2"; shift 2
   local n=1 rc
   while true; do
-    if "$@"; then return 0; fi
-    rc=$?
+    rc=0
+    "$@" || rc=$?              # capturar aquí: tras un "if" sin rama ejecutada, $? vale 0
+    if (( rc == 0 )); then return 0; fi
     if (( n >= intentos )); then
       log_error "Fallo definitivo tras $n intentos (código $rc): $(printf '%q ' "$@")"
       return "$rc"

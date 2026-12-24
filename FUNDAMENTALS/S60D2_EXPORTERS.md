@@ -208,7 +208,8 @@ After=network-online.target
 
 [Service]
 User=postgres_exporter
-EnvironmentFile=/etc/default/postgres_exporter        # DATA_SOURCE_NAME (sin contraseña: socket + peer)
+# DATA_SOURCE_NAME (sin contraseña: socket + peer). En systemd, los comentarios van en su propia línea
+EnvironmentFile=/etc/default/postgres_exporter
 ExecStart=/usr/local/bin/postgres_exporter \
   --web.listen-address=:9187 \
   --web.config.file=/etc/postgres_exporter/web.yml \

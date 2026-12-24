@@ -240,6 +240,10 @@ metadata:
   name: pg-lab-config
   namespace: bases-datos
 data:
+  postgresql.conf: |
+    listen_addresses = '*'
+    allow_alter_system = off
+    include_dir = 'conf.d'                    # relativo al directorio de este archivo
   10-base.conf: |
     log_min_duration_statement = 500
     log_line_prefix = '%m [%p] %q%u@%d app=%a '
@@ -251,26 +255,33 @@ data:
 ```
 
 ```yaml
-# Fragmento del Pod: montar el ConfigMap y cargarlo con include_dir
+# Fragmento del Pod: postgresql.conf principal en /etc/postgresql y el resto en su subdirectorio conf.d
 containers:
   - name: postgres
     image: postgres:17.2
-    args: ["-c", "include_dir=/etc/postgresql/conf.d", "-c", "allow_alter_system=off"]
+    args: ["-c", "config_file=/etc/postgresql/postgresql.conf"]
     volumeMounts:
-      - { name: config, mountPath: /etc/postgresql/conf.d, readOnly: true }
+      - { name: config, mountPath: /etc/postgresql, readOnly: true }
 volumes:
   - name: config
-    configMap: { name: pg-lab-config }
+    configMap:
+      name: pg-lab-config
+      items:
+        - { key: postgresql.conf, path: postgresql.conf }
+        - { key: 10-base.conf, path: conf.d/10-base.conf }
+        - { key: 20-memoria.conf, path: conf.d/20-memoria.conf }
 ```
 
 ```bash
 kubectl -n bases-datos apply -f pg-lab-config.yaml        # cambio de work_mem
 # ... tras la propagación al volumen (del orden de un minuto):
+kubectl -n bases-datos exec pg-lab-0 -- psql -U postgres -XAtc "SELECT pg_reload_conf()"
+# En otra llamada: la sesión que pide la recarga todavía puede mostrar los valores anteriores
 kubectl -n bases-datos exec pg-lab-0 -- psql -U postgres -XAtc \
-  "SELECT pg_reload_conf(); SELECT name, setting, pending_restart FROM pg_settings WHERE name IN ('work_mem','shared_buffers')"
+  "SELECT name, setting, pending_restart FROM pg_settings WHERE name IN ('work_mem','shared_buffers')"
 ```
 
-**Qué representa:** configuración versionable en Git, organizada por archivos y cargada con `include_dir`; los parámetros dinámicos se aplican con una recarga, y `pending_restart` señala los que requieren reinicio. Deshabilitar `ALTER SYSTEM` mantiene Git como única fuente de verdad. (`include_dir` como argumento `-c` es válido porque `postgres` acepta cualquier parámetro de configuración en la línea de comandos; en la práctica se suele añadir en el `postgresql.conf` principal.)
+**Qué representa:** configuración versionable en Git, organizada por archivos y cargada con `include_dir`; los parámetros dinámicos se aplican con una recarga, y `pending_restart` señala los que requieren reinicio. Deshabilitar `ALTER SYSTEM` mantiene Git como única fuente de verdad. (`include_dir` es una directiva del archivo de configuración, no un parámetro: con `-c include_dir=...` PostgreSQL no arranca. Por eso se indica un `postgresql.conf` propio con `config_file`, que sustituye al generado por `initdb`; `pg_hba.conf` sigue en el directorio de datos. El archivo principal queda fuera de `conf.d` para que no se incluya a sí mismo.)
 
 ### 6.2 Secret de credenciales montado como archivos
 

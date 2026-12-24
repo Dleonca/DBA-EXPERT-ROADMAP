@@ -349,13 +349,16 @@ tests:
         alertname: PostgreSQLInstanciaCaida
         exp_alerts:
           - exp_labels: { severity: critical, equipo: dba, cluster: pg-erp, instance: pg-erp-1 }
+            exp_annotations:                 # promtool también compara las anotaciones
+              summary: "PostgreSQL pg-erp-1 (pg-erp) no responde"
+              runbook_url: "https://runbooks.interno.example.com/RB-PG-01"
 ```
 
 ```bash
 promtool test rules tests/postgresql_test.yml
 ```
 
-**Qué representa:** las reglas se prueban en CI con series sintéticas: la alerta no salta durante el periodo `for` y salta después, con las etiquetas esperadas.
+**Qué representa:** las reglas se prueban en CI con series sintéticas: la alerta no salta durante el periodo `for` y salta después, con las etiquetas y anotaciones esperadas.
 
 ---
 
